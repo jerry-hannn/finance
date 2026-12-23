@@ -1,0 +1,450 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		86953E87CC67F9FB5F88F1C2 /* DuetApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 461DFA104DCC5DCD0660F6E6 /* DuetApp.swift */; };
+		667BF11E8DDE8BEB8917403F /* DuetAppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E9AA878D9FB7141ACCF55FE /* DuetAppModel.swift */; };
+		81B94E8906F4D54E1E7DB52A /* DuetComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49D9787FC8995F00AFCBCC0A /* DuetComponents.swift */; };
+		AB59D081755BB729782EEEAD /* DuetTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 499AAAC570D25945A8F72BB5 /* DuetTheme.swift */; };
+		5C472615FBBC8846B0EF93DE /* AccountDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2EC1751303E7FAB2D29A7A03 /* AccountDetailView.swift */; };
+		CEF5F734595B27BA23416AF6 /* AccountsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE987A25111ADFDD7C6EB5FE /* AccountsView.swift */; };
+		A379D005918F3F892BCCBCB8 /* AddAccountSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = A582B506DC24D32AEC038C94 /* AddAccountSheet.swift */; };
+		00111684549B0D9CD424D7F6 /* BankSyncSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49DB90D962DCA688A51A86F1 /* BankSyncSheet.swift */; };
+		07DD880A9EE21CABB321FA20 /* InvestmentsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86FE7A4A75B36BC0E470D8F3 /* InvestmentsView.swift */; };
+		01E12147FB37E387C800CB31 /* DashboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C3814046FBF5C85021876CE /* DashboardView.swift */; };
+		27B234CE53600DFF12D22632 /* SpendingPaceChartView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21529A110F59308AA501FE9B /* SpendingPaceChartView.swift */; };
+		D729CF6063ED29856A057899 /* MoneyDateView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A5C50559D839C1258AD0DAE /* MoneyDateView.swift */; };
+		8ECA0675122E69B273030D2E /* BudgetsSectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FCD423040624745D70C359B /* BudgetsSectionView.swift */; };
+		D3B8F9D529E003F269349CB1 /* CashflowSectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12734821E70DE79401EA830E /* CashflowSectionView.swift */; };
+		A5EC6764ADD5B4B73DC2332E /* GoalsSectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29C19BC667CEEA965F2299D2 /* GoalsSectionView.swift */; };
+		9432788CB482BDEC6AEC1565 /* PlanView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FF17E01F118E90CFD2FBECF /* PlanView.swift */; };
+		006FB2030178382CDAA643A8 /* RecurringSectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34EC74A7308304B22F5CFD98 /* RecurringSectionView.swift */; };
+		E466DD3CBEC61AACE321BB62 /* CSVImportExportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E00C66058C270582BE619161 /* CSVImportExportView.swift */; };
+		D300545B616365287D157B38 /* ManageCategoriesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAF91EDA0E38E89BA81EB5FB /* ManageCategoriesView.swift */; };
+		22F31D25C4A9BEFB21EF8AE3 /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BDC293611B5EAEA223363CC /* OnboardingView.swift */; };
+		33F6687212FF937412C7E08F /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43FDD418F316954D2077295F /* SettingsView.swift */; };
+		F87D41CBDF14D355FC77DC3B /* ItemizedReceiptSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21E939026FEE4E6035BCF3F9 /* ItemizedReceiptSheet.swift */; };
+		F3C77232418F8A0FABBECBEF /* SettleUpSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB91C47977B6B625414E650A /* SettleUpSheet.swift */; };
+		9BF1BE3637D7E546419BCDD5 /* SplitHubView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 913332A92A2F5FC83782D530 /* SplitHubView.swift */; };
+		C495E53CEDAE778633A85B6C /* AddTransactionSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 106F106718BF32550E0BDDAC /* AddTransactionSheet.swift */; };
+		919FD42C23D7B79FDFFAE8D7 /* ReviewQueueView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5276ACEFE2E9261F2C95916D /* ReviewQueueView.swift */; };
+		DB3D589155665681C947F853 /* RulesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC3D9015BE990C95B0B4D080 /* RulesView.swift */; };
+		340543A899150DAAE7BA82FB /* TransactionDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A366CD4FA8435E1ED8F8D9E8 /* TransactionDetailView.swift */; };
+		B33A4AE28530B1DCF0D2FEF5 /* TransactionsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64444CC97F74920E5F65EE77 /* TransactionsView.swift */; };
+		B08C37AD2C138F78D384947F /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 1BE0E512F0DADBD54C3042FC /* Assets.xcassets */; };
+		15BFBD6539707311DCCE927F /* DuetCore in Frameworks */ = {isa = PBXBuildFile; productRef = 71CCF182114E594AEE141146 /* DuetCore */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		461DFA104DCC5DCD0660F6E6 /* DuetApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "DuetApp.swift"; path = "DuetApp/App/DuetApp.swift"; sourceTree = SOURCE_ROOT; };
+		2E9AA878D9FB7141ACCF55FE /* DuetAppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "DuetAppModel.swift"; path = "DuetApp/App/DuetAppModel.swift"; sourceTree = SOURCE_ROOT; };
+		49D9787FC8995F00AFCBCC0A /* DuetComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "DuetComponents.swift"; path = "DuetApp/DesignSystem/DuetComponents.swift"; sourceTree = SOURCE_ROOT; };
+		499AAAC570D25945A8F72BB5 /* DuetTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "DuetTheme.swift"; path = "DuetApp/DesignSystem/DuetTheme.swift"; sourceTree = SOURCE_ROOT; };
+		2EC1751303E7FAB2D29A7A03 /* AccountDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "AccountDetailView.swift"; path = "DuetApp/Features/Accounts/AccountDetailView.swift"; sourceTree = SOURCE_ROOT; };
+		EE987A25111ADFDD7C6EB5FE /* AccountsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "AccountsView.swift"; path = "DuetApp/Features/Accounts/AccountsView.swift"; sourceTree = SOURCE_ROOT; };
+		A582B506DC24D32AEC038C94 /* AddAccountSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "AddAccountSheet.swift"; path = "DuetApp/Features/Accounts/AddAccountSheet.swift"; sourceTree = SOURCE_ROOT; };
+		49DB90D962DCA688A51A86F1 /* BankSyncSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "BankSyncSheet.swift"; path = "DuetApp/Features/Accounts/BankSyncSheet.swift"; sourceTree = SOURCE_ROOT; };
+		86FE7A4A75B36BC0E470D8F3 /* InvestmentsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "InvestmentsView.swift"; path = "DuetApp/Features/Accounts/InvestmentsView.swift"; sourceTree = SOURCE_ROOT; };
+		9C3814046FBF5C85021876CE /* DashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "DashboardView.swift"; path = "DuetApp/Features/Dashboard/DashboardView.swift"; sourceTree = SOURCE_ROOT; };
+		21529A110F59308AA501FE9B /* SpendingPaceChartView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SpendingPaceChartView.swift"; path = "DuetApp/Features/Dashboard/SpendingPaceChartView.swift"; sourceTree = SOURCE_ROOT; };
+		2A5C50559D839C1258AD0DAE /* MoneyDateView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "MoneyDateView.swift"; path = "DuetApp/Features/MoneyDate/MoneyDateView.swift"; sourceTree = SOURCE_ROOT; };
+		2FCD423040624745D70C359B /* BudgetsSectionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "BudgetsSectionView.swift"; path = "DuetApp/Features/Plan/BudgetsSectionView.swift"; sourceTree = SOURCE_ROOT; };
+		12734821E70DE79401EA830E /* CashflowSectionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "CashflowSectionView.swift"; path = "DuetApp/Features/Plan/CashflowSectionView.swift"; sourceTree = SOURCE_ROOT; };
+		29C19BC667CEEA965F2299D2 /* GoalsSectionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "GoalsSectionView.swift"; path = "DuetApp/Features/Plan/GoalsSectionView.swift"; sourceTree = SOURCE_ROOT; };
+		9FF17E01F118E90CFD2FBECF /* PlanView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "PlanView.swift"; path = "DuetApp/Features/Plan/PlanView.swift"; sourceTree = SOURCE_ROOT; };
+		34EC74A7308304B22F5CFD98 /* RecurringSectionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "RecurringSectionView.swift"; path = "DuetApp/Features/Plan/RecurringSectionView.swift"; sourceTree = SOURCE_ROOT; };
+		E00C66058C270582BE619161 /* CSVImportExportView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "CSVImportExportView.swift"; path = "DuetApp/Features/Settings/CSVImportExportView.swift"; sourceTree = SOURCE_ROOT; };
+		AAF91EDA0E38E89BA81EB5FB /* ManageCategoriesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ManageCategoriesView.swift"; path = "DuetApp/Features/Settings/ManageCategoriesView.swift"; sourceTree = SOURCE_ROOT; };
+		9BDC293611B5EAEA223363CC /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "OnboardingView.swift"; path = "DuetApp/Features/Settings/OnboardingView.swift"; sourceTree = SOURCE_ROOT; };
+		43FDD418F316954D2077295F /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SettingsView.swift"; path = "DuetApp/Features/Settings/SettingsView.swift"; sourceTree = SOURCE_ROOT; };
+		21E939026FEE4E6035BCF3F9 /* ItemizedReceiptSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ItemizedReceiptSheet.swift"; path = "DuetApp/Features/Split/ItemizedReceiptSheet.swift"; sourceTree = SOURCE_ROOT; };
+		AB91C47977B6B625414E650A /* SettleUpSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SettleUpSheet.swift"; path = "DuetApp/Features/Split/SettleUpSheet.swift"; sourceTree = SOURCE_ROOT; };
+		913332A92A2F5FC83782D530 /* SplitHubView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SplitHubView.swift"; path = "DuetApp/Features/Split/SplitHubView.swift"; sourceTree = SOURCE_ROOT; };
+		106F106718BF32550E0BDDAC /* AddTransactionSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "AddTransactionSheet.swift"; path = "DuetApp/Features/Transactions/AddTransactionSheet.swift"; sourceTree = SOURCE_ROOT; };
+		5276ACEFE2E9261F2C95916D /* ReviewQueueView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ReviewQueueView.swift"; path = "DuetApp/Features/Transactions/ReviewQueueView.swift"; sourceTree = SOURCE_ROOT; };
+		DC3D9015BE990C95B0B4D080 /* RulesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "RulesView.swift"; path = "DuetApp/Features/Transactions/RulesView.swift"; sourceTree = SOURCE_ROOT; };
+		A366CD4FA8435E1ED8F8D9E8 /* TransactionDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TransactionDetailView.swift"; path = "DuetApp/Features/Transactions/TransactionDetailView.swift"; sourceTree = SOURCE_ROOT; };
+		64444CC97F74920E5F65EE77 /* TransactionsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TransactionsView.swift"; path = "DuetApp/Features/Transactions/TransactionsView.swift"; sourceTree = SOURCE_ROOT; };
+		1BE0E512F0DADBD54C3042FC /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = Assets.xcassets; path = DuetApp/Assets.xcassets; sourceTree = SOURCE_ROOT; };
+		30FE55748BFCC77C46B41CB5 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = Info.plist; path = DuetApp/App/Info.plist; sourceTree = SOURCE_ROOT; };
+		E23D85A170ABE90EF7B87997 /* Duet.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Duet.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		C5DC7F8CCF67C63A4E7C8FF7 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				15BFBD6539707311DCCE927F /* DuetCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		171D6C198AE40ED4A040BB61 = {
+			isa = PBXGroup;
+			children = (
+				93732ED7CF00D405885B38FE /* DuetApp */,
+				27376E0C7D98A85EF39644D5 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		27376E0C7D98A85EF39644D5 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				E23D85A170ABE90EF7B87997 /* Duet.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		93732ED7CF00D405885B38FE /* DuetApp */ = {
+			isa = PBXGroup;
+			children = (
+				1BE0E512F0DADBD54C3042FC /* Assets.xcassets */,
+				30FE55748BFCC77C46B41CB5 /* Info.plist */,
+				B92969BE5647A2EBE5AB7CAF /* App */,
+				D2B3231023EC62918888A6BD /* DesignSystem */,
+				D53B80A41CEAD4936435EC72 /* Features/Accounts */,
+				F8374DFE278A706B6AB44B5F /* Features/Dashboard */,
+				B88038A2C855C9FF179A0049 /* Features/MoneyDate */,
+				2EB6B15394578EFEDE4B64A7 /* Features/Plan */,
+				A19E380EAA9814ED37994626 /* Features/Settings */,
+				35A6A5B80802BE694C4C0CFC /* Features/Split */,
+				BB0ABBC49B706EA4D59734CE /* Features/Transactions */,
+			);
+			name = DuetApp;
+			sourceTree = "<group>";
+		};
+		B92969BE5647A2EBE5AB7CAF /* App */ = {
+			isa = PBXGroup;
+			children = (
+				461DFA104DCC5DCD0660F6E6 /* DuetApp.swift */,
+				2E9AA878D9FB7141ACCF55FE /* DuetAppModel.swift */,
+			);
+			name = "App";
+			sourceTree = "<group>";
+		};
+		D2B3231023EC62918888A6BD /* DesignSystem */ = {
+			isa = PBXGroup;
+			children = (
+				49D9787FC8995F00AFCBCC0A /* DuetComponents.swift */,
+				499AAAC570D25945A8F72BB5 /* DuetTheme.swift */,
+			);
+			name = "DesignSystem";
+			sourceTree = "<group>";
+		};
+		D53B80A41CEAD4936435EC72 /* Features/Accounts */ = {
+			isa = PBXGroup;
+			children = (
+				2EC1751303E7FAB2D29A7A03 /* AccountDetailView.swift */,
+				EE987A25111ADFDD7C6EB5FE /* AccountsView.swift */,
+				A582B506DC24D32AEC038C94 /* AddAccountSheet.swift */,
+				49DB90D962DCA688A51A86F1 /* BankSyncSheet.swift */,
+				86FE7A4A75B36BC0E470D8F3 /* InvestmentsView.swift */,
+			);
+			name = "Features/Accounts";
+			sourceTree = "<group>";
+		};
+		F8374DFE278A706B6AB44B5F /* Features/Dashboard */ = {
+			isa = PBXGroup;
+			children = (
+				9C3814046FBF5C85021876CE /* DashboardView.swift */,
+				21529A110F59308AA501FE9B /* SpendingPaceChartView.swift */,
+			);
+			name = "Features/Dashboard";
+			sourceTree = "<group>";
+		};
+		B88038A2C855C9FF179A0049 /* Features/MoneyDate */ = {
+			isa = PBXGroup;
+			children = (
+				2A5C50559D839C1258AD0DAE /* MoneyDateView.swift */,
+			);
+			name = "Features/MoneyDate";
+			sourceTree = "<group>";
+		};
+		2EB6B15394578EFEDE4B64A7 /* Features/Plan */ = {
+			isa = PBXGroup;
+			children = (
+				2FCD423040624745D70C359B /* BudgetsSectionView.swift */,
+				12734821E70DE79401EA830E /* CashflowSectionView.swift */,
+				29C19BC667CEEA965F2299D2 /* GoalsSectionView.swift */,
+				9FF17E01F118E90CFD2FBECF /* PlanView.swift */,
+				34EC74A7308304B22F5CFD98 /* RecurringSectionView.swift */,
+			);
+			name = "Features/Plan";
+			sourceTree = "<group>";
+		};
+		A19E380EAA9814ED37994626 /* Features/Settings */ = {
+			isa = PBXGroup;
+			children = (
+				E00C66058C270582BE619161 /* CSVImportExportView.swift */,
+				AAF91EDA0E38E89BA81EB5FB /* ManageCategoriesView.swift */,
+				9BDC293611B5EAEA223363CC /* OnboardingView.swift */,
+				43FDD418F316954D2077295F /* SettingsView.swift */,
+			);
+			name = "Features/Settings";
+			sourceTree = "<group>";
+		};
+		35A6A5B80802BE694C4C0CFC /* Features/Split */ = {
+			isa = PBXGroup;
+			children = (
+				21E939026FEE4E6035BCF3F9 /* ItemizedReceiptSheet.swift */,
+				AB91C47977B6B625414E650A /* SettleUpSheet.swift */,
+				913332A92A2F5FC83782D530 /* SplitHubView.swift */,
+			);
+			name = "Features/Split";
+			sourceTree = "<group>";
+		};
+		BB0ABBC49B706EA4D59734CE /* Features/Transactions */ = {
+			isa = PBXGroup;
+			children = (
+				106F106718BF32550E0BDDAC /* AddTransactionSheet.swift */,
+				5276ACEFE2E9261F2C95916D /* ReviewQueueView.swift */,
+				DC3D9015BE990C95B0B4D080 /* RulesView.swift */,
+				A366CD4FA8435E1ED8F8D9E8 /* TransactionDetailView.swift */,
+				64444CC97F74920E5F65EE77 /* TransactionsView.swift */,
+			);
+			name = "Features/Transactions";
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		EC3637BAA419F9391BA838F6 /* Duet */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 2B29651C5D60CB44D2936B9D /* Build configuration list for PBXNativeTarget "Duet" */;
+			buildPhases = (
+				383AF678A2089C9DB928CA40 /* Sources */,
+				C5DC7F8CCF67C63A4E7C8FF7 /* Frameworks */,
+				5C83C107C38FE8157566620D /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Duet;
+			packageProductDependencies = (
+				71CCF182114E594AEE141146 /* DuetCore */,
+			);
+			productName = Duet;
+			productReference = E23D85A170ABE90EF7B87997 /* Duet.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		95E68B93C983EA65497EE061 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					EC3637BAA419F9391BA838F6 = {
+						CreatedOnToolsVersion = 16.0;
+					};
+				};
+			};
+			buildConfigurationList = 1B9DAA1375A387B9D21031EF /* Build configuration list for PBXProject "Duet" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 171D6C198AE40ED4A040BB61;
+			packageReferences = (
+				C1E7C38067DFC4E0F4228361 /* XCLocalSwiftPackageReference "." */,
+			);
+			productRefGroup = 27376E0C7D98A85EF39644D5 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				EC3637BAA419F9391BA838F6 /* Duet */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		5C83C107C38FE8157566620D /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B08C37AD2C138F78D384947F /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		383AF678A2089C9DB928CA40 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				86953E87CC67F9FB5F88F1C2 /* DuetApp.swift in Sources */,
+				667BF11E8DDE8BEB8917403F /* DuetAppModel.swift in Sources */,
+				81B94E8906F4D54E1E7DB52A /* DuetComponents.swift in Sources */,
+				AB59D081755BB729782EEEAD /* DuetTheme.swift in Sources */,
+				5C472615FBBC8846B0EF93DE /* AccountDetailView.swift in Sources */,
+				CEF5F734595B27BA23416AF6 /* AccountsView.swift in Sources */,
+				A379D005918F3F892BCCBCB8 /* AddAccountSheet.swift in Sources */,
+				00111684549B0D9CD424D7F6 /* BankSyncSheet.swift in Sources */,
+				07DD880A9EE21CABB321FA20 /* InvestmentsView.swift in Sources */,
+				01E12147FB37E387C800CB31 /* DashboardView.swift in Sources */,
+				27B234CE53600DFF12D22632 /* SpendingPaceChartView.swift in Sources */,
+				D729CF6063ED29856A057899 /* MoneyDateView.swift in Sources */,
+				8ECA0675122E69B273030D2E /* BudgetsSectionView.swift in Sources */,
+				D3B8F9D529E003F269349CB1 /* CashflowSectionView.swift in Sources */,
+				A5EC6764ADD5B4B73DC2332E /* GoalsSectionView.swift in Sources */,
+				9432788CB482BDEC6AEC1565 /* PlanView.swift in Sources */,
+				006FB2030178382CDAA643A8 /* RecurringSectionView.swift in Sources */,
+				E466DD3CBEC61AACE321BB62 /* CSVImportExportView.swift in Sources */,
+				D300545B616365287D157B38 /* ManageCategoriesView.swift in Sources */,
+				22F31D25C4A9BEFB21EF8AE3 /* OnboardingView.swift in Sources */,
+				33F6687212FF937412C7E08F /* SettingsView.swift in Sources */,
+				F87D41CBDF14D355FC77DC3B /* ItemizedReceiptSheet.swift in Sources */,
+				F3C77232418F8A0FABBECBEF /* SettleUpSheet.swift in Sources */,
+				9BF1BE3637D7E546419BCDD5 /* SplitHubView.swift in Sources */,
+				C495E53CEDAE778633A85B6C /* AddTransactionSheet.swift in Sources */,
+				919FD42C23D7B79FDFFAE8D7 /* ReviewQueueView.swift in Sources */,
+				DB3D589155665681C947F853 /* RulesView.swift in Sources */,
+				340543A899150DAAE7BA82FB /* TransactionDetailView.swift in Sources */,
+				B33A4AE28530B1DCF0D2FEF5 /* TransactionsView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		ADBF2A7E925260D30804AD46 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.9;
+			};
+			name = Debug;
+		};
+		97EA59459CE2CD2C081B49D2 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_VERSION = 5.9;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		C30EBC9344CFB7A1C3F1AB0A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = DuetApp/App/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.duetmoney.duet;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.9;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		7320F091D944CBFEF9A70ACE /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = DuetApp/App/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.duetmoney.duet;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.9;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		1B9DAA1375A387B9D21031EF /* Build configuration list for PBXProject "Duet" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				ADBF2A7E925260D30804AD46 /* Debug */,
+				97EA59459CE2CD2C081B49D2 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		2B29651C5D60CB44D2936B9D /* Build configuration list for PBXNativeTarget "Duet" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C30EBC9344CFB7A1C3F1AB0A /* Debug */,
+				7320F091D944CBFEF9A70ACE /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		C1E7C38067DFC4E0F4228361 /* XCLocalSwiftPackageReference "." */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = .;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		71CCF182114E594AEE141146 /* DuetCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = C1E7C38067DFC4E0F4228361 /* XCLocalSwiftPackageReference "." */;
+			productName = DuetCore;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 95E68B93C983EA65497EE061 /* Project object */;
+}

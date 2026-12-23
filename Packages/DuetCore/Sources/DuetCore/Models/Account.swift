@@ -1,0 +1,260 @@
+import Foundation
+
+/// High-level account types mirroring Monarch Money and Copilot Money.
+public enum AccountType: String, Codable, Hashable, CaseIterable, Sendable, Identifiable {
+    case checking
+    case savings
+    case creditCard
+    case investment
+    case retirement
+    case crypto
+    case property
+    case loan
+    case cash
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .checking: return "Checking"
+        case .savings: return "Savings"
+        case .creditCard: return "Credit Card"
+        case .investment: return "Brokerage"
+        case .retirement: return "Retirement"
+        case .crypto: return "Crypto"
+        case .property: return "Property & Assets"
+        case .loan: return "Loan & Debt"
+        case .cash: return "Cash & Wallet"
+        }
+    }
+
+    public var emoji: String {
+        switch self {
+        case .checking: return "🏦"
+        case .savings: return "🐷"
+        case .creditCard: return "💳"
+        case .investment: return "📈"
+        case .retirement: return "🌴"
+        case .crypto: return "🪙"
+        case .property: return "🏡"
+        case .loan: return "🎓"
+        case .cash: return "💵"
+        }
+    }
+
+    public var isLiability: Bool {
+        switch self {
+        case .creditCard, .loan: return true
+        default: return false
+        }
+    }
+
+    public var isInvestmentType: Bool {
+        switch self {
+        case .investment, .retirement, .crypto: return true
+        default: return false
+        }
+    }
+}
+
+/// Ownership model supporting independent finances, joint accounts, or hybrid couples.
+public enum AccountOwnership: String, Codable, Hashable, CaseIterable, Sendable, Identifiable {
+    case partnerA
+    case partnerB
+    case joint
+
+    public var id: String { rawValue }
+
+    public func displayName(for profile: CoupleProfile) -> String {
+        switch self {
+        case .partnerA: return profile.partnerA.name
+        case .partnerB: return profile.partnerB.name
+        case .joint: return "Joint"
+        }
+    }
+
+    public func matches(lens: HouseholdLens) -> Bool {
+        switch lens {
+        case .ours: return true
+        case .partnerA: return self == .partnerA || self == .joint
+        case .partnerB: return self == .partnerB || self == .joint
+        }
+    }
+}
+
+/// Historical balance point used for Net Worth & Account timeline charts.
+public struct BalanceSnapshot: Codable, Hashable, Identifiable, Sendable {
+    public var id: UUID
+    public var date: Date
+    public var balance: Decimal
+
+    public init(id: UUID = UUID(), date: Date, balance: Decimal) {
+        self.id = id
+        self.date = date
+        self.balance = balance
+    }
+}
+
+/// Asset classes for Investment Portfolio allocation charts.
+public enum AssetClass: String, Codable, Hashable, CaseIterable, Sendable, Identifiable {
+    case usEquity = "US Stocks & ETFs"
+    case intlEquity = "International"
+    case bonds = "Bonds & Fixed"
+    case crypto = "Crypto"
+    case cash = "Cash & Money Market"
+    case realEstate = "REITs & Real Estate"
+
+    public var id: String { rawValue }
+
+    public var colorHex: String {
+        switch self {
+        case .usEquity: return "#34F5C5"
+        case .intlEquity: return "#4CC9F0"
+        case .bonds: return "#B58CFF"
+        case .crypto: return "#FFD166"
+        case .cash: return "#94A3B8"
+        case .realEstate: return "#FF6B8B"
+        }
+    }
+}
+
+/// Individual security or crypto holding inside an investment account.
+public struct InvestmentHolding: Codable, Hashable, Identifiable, Sendable {
+    public var id: UUID
+    public var accountId: UUID
+    public var symbol: String
+    public var name: String
+    public var assetClass: AssetClass
+    public var shares: Decimal
+    public var averageCostBasis: Decimal
+    public var currentPrice: Decimal
+    public var lastUpdated: Date
+
+    public init(
+        id: UUID = UUID(),
+        accountId: UUID,
+        symbol: String,
+        name: String,
+        assetClass: AssetClass,
+        shares: Decimal,
+        averageCostBasis: Decimal,
+        currentPrice: Decimal,
+        lastUpdated: Date = Date()
+    ) {
+        self.id = id
+        self.accountId = accountId
+        self.symbol = symbol.uppercased()
+        self.name = name
+        self.assetClass = assetClass
+        self.shares = max(0, shares)
+        self.averageCostBasis = max(0, averageCostBasis)
+        self.currentPrice = max(0, currentPrice)
+        self.lastUpdated = lastUpdated
+    }
+
+    public var marketValue: Decimal {
+        shares * currentPrice
+    }
+
+    public var totalCost: Decimal {
+        shares * averageCostBasis
+    }
+
+    public var unrealizedGain: Decimal {
+        marketValue - totalCost
+    }
+
+    public var unrealizedReturnPercent: Double {
+        guard totalCost > 0 else { return 0 }
+        let gain = NSDecimalNumber(decimal: unrealizedGain).doubleValue
+        let cost = NSDecimalNumber(decimal: totalCost).doubleValue
+        return (gain / cost) * 100.0
+    }
+}
+
+/// Manual or Plaid-synced financial account.
+public struct Account: Codable, Hashable, Identifiable, Sendable {
+    public var id: UUID
+    public var name: String
+    public var institution: String
+    public var type: AccountType
+    public var ownership: AccountOwnership
+    /// Positive value representing current asset value OR current debt owed (for credit cards & loans).
+    public var balance: Decimal
+    public var creditLimit: Decimal?
+    public var apr: Double?
+    public var mask: String?
+    public var isHidden: Bool
+    public var isManual: Bool
+    public var externalProviderId: String?
+    public var lastSyncedAt: Date
+    public var balanceHistory: [BalanceSnapshot]
+
+    public init(
+        id: UUID = UUID(),
+        name: String,
+        institution: String,
+        type: AccountType,
+        ownership: AccountOwnership,
+        balance: Decimal,
+        creditLimit: Decimal? = nil,
+        apr: Double? = nil,
+        mask: String? = nil,
+        isHidden: Bool = false,
+        isManual: Bool = true,
+        externalProviderId: String? = nil,
+        lastSyncedAt: Date = Date(),
+        balanceHistory: [BalanceSnapshot] = []
+    ) {
+        self.id = id
+        self.name = name
+        self.institution = institution
+        self.type = type
+        self.ownership = ownership
+        self.balance = balance
+        self.creditLimit = creditLimit
+        self.apr = apr
+        self.mask = mask
+        self.isHidden = isHidden
+        self.isManual = isManual
+        self.externalProviderId = externalProviderId
+        self.lastSyncedAt = lastSyncedAt
+        self.balanceHistory = balanceHistory.isEmpty
+            ? [BalanceSnapshot(date: lastSyncedAt, balance: balance)]
+            : balanceHistory.sorted { $0.date < $1.date }
+    }
+
+    /// Signed contribution to net worth: positive for assets, negative for liabilities.
+    public var netWorthContribution: Decimal {
+        type.isLiability ? -abs(balance) : balance
+    }
+
+    /// Contribution to net worth when filtered by a specific HouseholdLens.
+    /// Joint accounts contribute 50% to each individual partner's personal net worth lens.
+    public func netWorthContribution(for lens: HouseholdLens) -> Decimal {
+        switch lens {
+        case .ours:
+            return netWorthContribution
+        case .partnerA:
+            switch ownership {
+            case .partnerA: return netWorthContribution
+            case .joint: return netWorthContribution / 2
+            case .partnerB: return 0
+            }
+        case .partnerB:
+            switch ownership {
+            case .partnerB: return netWorthContribution
+            case .joint: return netWorthContribution / 2
+            case .partnerA: return 0
+            }
+        }
+    }
+
+    /// Credit utilization ratio (0.0...1.0+) for credit card accounts.
+    public var creditUtilization: Double? {
+        guard type == .creditCard, let limit = creditLimit, limit > 0 else { return nil }
+        let bal = NSDecimalNumber(decimal: max(0, balance)).doubleValue
+        let lim = NSDecimalNumber(decimal: limit).doubleValue
+        return bal / lim
+    }
+}
