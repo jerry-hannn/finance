@@ -12,6 +12,7 @@ struct SplitHubView: View {
 
     @State private var showSettleSheet = false
     @State private var showQuickReceiptSplit = false
+    @State private var showReviewQueue = false
     @State private var selectedTransaction: DuetCore.Transaction?
     @State private var filterMode: SplitFeedFilter = .unsettled
 
@@ -86,6 +87,10 @@ struct SplitHubView: View {
         }
         .sheet(isPresented: $showQuickReceiptSplit) {
             AddTransactionSheet(initialSplitMode: .itemizedReceipt)
+                .environment(model)
+        }
+        .sheet(isPresented: $showReviewQueue) {
+            ReviewQueueView()
                 .environment(model)
         }
         .sheet(item: $selectedTransaction) { tx in
@@ -215,21 +220,26 @@ struct SplitHubView: View {
     // MARK: - Quick Actions
 
     private var quickActionsRow: some View {
-        HStack(spacing: 10) {
+        let pendingCount = model.unreviewedTransactions.count
+        return HStack(spacing: 10) {
             Button {
-                DuetHaptics.tap()
-                onOpenAddExpense()
+                DuetHaptics.medium()
+                showReviewQueue = true
             } label: {
-                Label("Split Expense", systemImage: "equal")
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(DuetTheme.textPrimary)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-                    .background(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(DuetTheme.surface)
-                            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(DuetTheme.borderSubtle, lineWidth: 0.75))
-                    )
+                HStack(spacing: 6) {
+                    Image(systemName: "rectangle.stack")
+                        .font(.caption.weight(.semibold))
+                    Text(pendingCount > 0 ? "Swipe to Sort (\(pendingCount))" : "Swipe to Sort")
+                        .font(.subheadline.weight(.medium))
+                }
+                .foregroundStyle(pendingCount > 0 ? DuetTheme.mint : DuetTheme.textPrimary)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+                .background(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(DuetTheme.surface)
+                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(DuetTheme.borderSubtle, lineWidth: 0.75))
+                )
             }
 
             Button {

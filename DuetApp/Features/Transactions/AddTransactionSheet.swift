@@ -1,8 +1,8 @@
 import SwiftUI
 import DuetCore
 
-/// Manual Expense / Income / Transfer composer with native 8-mode couple splitting
-/// and built-in itemized receipt builder.
+/// Fast personal expenditure logger: capture amount, merchant, and category in seconds,
+/// then drop into the Swipe-to-Sort queue (or optionally customize split inline).
 struct AddTransactionSheet: View {
     @Environment(DuetAppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -17,7 +17,9 @@ struct AddTransactionSheet: View {
     @State private var selectedAccountId: UUID = UUID()
     @State private var paidBy: PartnerRole = .partnerA
 
-    @State private var splitMode: SplitMode = .even
+    /// Collapsed by default so logging is instant and goes straight into the Swipe-to-Sort deck.
+    @State private var setSplitNow: Bool = false
+    @State private var splitMode: SplitMode = .personal
     @State private var customPartnerAPct: Double = 50
     @State private var exactAText: String = ""
     @State private var exactBText: String = ""
@@ -27,7 +29,6 @@ struct AddTransactionSheet: View {
     @State private var showReceiptBuilder = false
 
     @State private var notes: String = ""
-    @State private var tagsText: String = ""
 
     private var parsedAmount: Decimal {
         Decimal(string: amountText.replacingOccurrences(of: ",", with: "")) ?? 0
@@ -45,8 +46,11 @@ struct AddTransactionSheet: View {
     }
 
     private var draftSplitConfig: SplitConfiguration {
-        SplitConfiguration(
-            mode: kind == .expense ? splitMode : .personal,
+        guard kind == .expense, setSplitNow else {
+            return .personal
+        }
+        return SplitConfiguration(
+            mode: splitMode,
             partnerAPercentage: customPartnerAPct,
             partnerAExactAmount: Decimal(string: exactAText) ?? 0,
             partnerBExactAmount: Decimal(string: exactBText) ?? 0,
@@ -90,14 +94,14 @@ struct AddTransactionSheet: View {
                         }
                     }
 
-                    // Tactile numeric input
+                    // Fast numeric & merchant input
                     VStack(spacing: 10) {
                         HStack(alignment: .firstTextBaseline, spacing: 4) {
                             Text("$")
                                 .font(.system(size: 32, weight: .semibold))
                                 .foregroundStyle(kind == .income ? DuetTheme.mint : DuetTheme.textSecondary)
                             TextField("0.00", text: $amountText)
-                                .font(.system(size: 44, weight: .bold))
+                                .font(.system(size: 46, weight: .bold))
                                 .monospacedDigit()
                                 .keyboardType(.decimalPad)
                                 .multilineTextAlignment(.center)
@@ -113,7 +117,7 @@ struct AddTransactionSheet: View {
                     }
                     .duetCard()
 
-                    // Category icon selector
+                    // Category picker
                     VStack(alignment: .leading, spacing: 10) {
                         SectionLabel("Category")
 
@@ -123,9 +127,6 @@ struct AddTransactionSheet: View {
                                     let selected = cat.id == selectedCategoryId
                                     Button {
                                         selectedCategoryId = cat.id
-                                        if let defSplit = cat.defaultSplitMode, initialSplitMode == nil, kind == .expense {
-                                            splitMode = defSplit
-                                        }
                                         DuetHaptics.tap()
                                     } label: {
                                         VStack(spacing: 6) {
@@ -148,7 +149,7 @@ struct AddTransactionSheet: View {
                     }
                     .duetCard()
 
-                    // Paid By + Account + Date
+                    // Paid By, Account, Date, Optional Note
                     VStack(spacing: 12) {
                         HStack {
                             Text(kind == .income ? "Received By" : "Paid By")
@@ -182,31 +183,24 @@ struct AddTransactionSheet: View {
                             .font(.subheadline)
                             .foregroundStyle(DuetTheme.textSecondary)
                             .tint(Color.white)
+
+                        Divider().overlay(DuetTheme.separator)
+
+                        TextField("Note (optional)", text: $notes)
+                            .font(.subheadline)
+                            .foregroundStyle(DuetTheme.textPrimary)
                     }
                     .duetCard()
 
+                    // Optional split override (collapsed by default so logging goes straight to Swipe-to-Sort)
                     if kind == .expense {
-                        splitConfiguratorCard
+                        optionalSplitSection
                     }
-
-                    VStack(alignment: .leading, spacing: 10) {
-                        SectionLabel("Notes & Tags")
-
-                        TextField("Add a note", text: $notes)
-                            .padding(10)
-                            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(DuetTheme.surfaceElevated))
-
-                        TextField("Tags (comma separated)", text: $tagsText)
-                            .font(.caption)
-                            .padding(10)
-                            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(DuetTheme.surfaceElevated))
-                    }
-                    .duetCard()
 
                     Button {
                         saveTransaction()
                     } label: {
-                        Text("Save \(kind.displayName)")
+                        Text(primaryButtonTitle)
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(DuetTheme.canvas)
                             .frame(maxWidth: .infinity)
@@ -218,7 +212,7 @@ struct AddTransactionSheet: View {
                 .padding(16)
             }
             .background(DuetTheme.canvas.ignoresSafeArea())
-            .navigationTitle("New \(kind.displayName)")
+            .navigationTitle("Log \(kind.displayName)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -227,12 +221,15 @@ struct AddTransactionSheet: View {
             }
             .onAppear {
                 paidBy = model.profile.activeUserRole
-                splitMode = initialSplitMode ?? model.profile.defaultSplitMode
                 if let firstAcct = model.data.accounts.first {
                     selectedAccountId = firstAcct.id
                 }
-                if initialSplitMode == .itemizedReceipt {
-                    showReceiptBuilder = true
+                if let initial = initialSplitMode {
+                    setSplitNow = true
+                    splitMode = initial
+                    if initial == .itemizedReceipt {
+                        showReceiptBuilder = true
+                    }
                 }
             }
             .sheet(isPresented: $showReceiptBuilder) {
@@ -243,11 +240,19 @@ struct AddTransactionSheet: View {
                     tip: $receiptTip,
                     onApplyTotal: { total in
                         amountText = "\(total)"
+                        setSplitNow = true
                         splitMode = .itemizedReceipt
                     }
                 )
             }
         }
+    }
+
+    private var primaryButtonTitle: String {
+        if kind != .expense {
+            return "Save \(kind.displayName)"
+        }
+        return setSplitNow ? "Save & Split Now" : "Log Expense"
     }
 
     private func partnerSelectButton(_ role: PartnerRole) -> some View {
@@ -270,122 +275,137 @@ struct AddTransactionSheet: View {
         }
     }
 
-    private var splitConfiguratorCard: some View {
-        VStack(alignment: .leading, spacing: 14) {
+    private var optionalSplitSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
             HStack {
-                SectionLabel("Split")
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(setSplitNow ? "Split now" : "Sort later with swipe")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(DuetTheme.textPrimary)
+                    Text(setSplitNow
+                         ? "Expense will be marked sorted immediately"
+                         : "Goes to your Swipe queue for 50/50 or Solo")
+                        .font(.caption2)
+                        .foregroundStyle(DuetTheme.textSecondary)
+                }
                 Spacer()
-                SplitModeBadge(mode: splitMode)
+                Toggle("", isOn: $setSplitNow.animation(.easeInOut(duration: 0.2)))
+                    .labelsHidden()
+                    .tint(DuetTheme.mint)
             }
 
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 8)], spacing: 8) {
-                ForEach(SplitMode.allCases) { mode in
-                    let selected = splitMode == mode
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.18)) {
-                            splitMode = mode
+            if setSplitNow {
+                Divider().overlay(DuetTheme.separator)
+
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 8)], spacing: 8) {
+                    ForEach(SplitMode.allCases) { mode in
+                        let selected = splitMode == mode
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.18)) {
+                                splitMode = mode
+                            }
+                            DuetHaptics.tap()
+                            if mode == .itemizedReceipt {
+                                showReceiptBuilder = true
+                            }
+                        } label: {
+                            HStack(spacing: 5) {
+                                Image(systemName: mode.iconName)
+                                    .font(.caption2)
+                                Text(mode.displayName)
+                                    .font(.caption2.weight(.semibold))
+                                    .lineLimit(1)
+                            }
+                            .foregroundStyle(selected ? DuetTheme.canvas : DuetTheme.textPrimary)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 9)
+                            .padding(.horizontal, 6)
+                            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(selected ? Color.white : DuetTheme.surfaceElevated))
                         }
-                        DuetHaptics.tap()
-                        if mode == .itemizedReceipt {
-                            showReceiptBuilder = true
+                    }
+                }
+
+                if splitMode == .customPercentage {
+                    VStack(spacing: 8) {
+                        Slider(value: $customPartnerAPct, in: 0...100, step: 5)
+                            .tint(Color.white)
+                        HStack {
+                            Text("\(model.profile.partnerA.name) \(Int(customPartnerAPct))%")
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(DuetTheme.textSecondary)
+                            Spacer()
+                            Text("\(model.profile.partnerB.name) \(100 - Int(customPartnerAPct))%")
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(DuetTheme.textSecondary)
                         }
-                    } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: mode.iconName)
+                    }
+                } else if splitMode == .exactAmounts {
+                    HStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("\(model.profile.partnerA.name) ($)")
                                 .font(.caption2)
-                            Text(mode.displayName)
-                                .font(.caption2.weight(.semibold))
-                                .lineLimit(1)
+                                .foregroundStyle(DuetTheme.textSecondary)
+                            TextField("0.00", text: $exactAText)
+                                .keyboardType(.decimalPad)
+                                .padding(9)
+                                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(DuetTheme.surfaceElevated))
                         }
-                        .foregroundStyle(selected ? DuetTheme.canvas : DuetTheme.textPrimary)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 9)
-                        .padding(.horizontal, 6)
-                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(selected ? Color.white : DuetTheme.surfaceElevated))
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("\(model.profile.partnerB.name) ($)")
+                                .font(.caption2)
+                                .foregroundStyle(DuetTheme.textSecondary)
+                            TextField("0.00", text: $exactBText)
+                                .keyboardType(.decimalPad)
+                                .padding(9)
+                                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(DuetTheme.surfaceElevated))
+                        }
+                    }
+                } else if splitMode == .itemizedReceipt {
+                    Button {
+                        showReceiptBuilder = true
+                    } label: {
+                        HStack {
+                            Image(systemName: "list.bullet.rectangle")
+                                .font(.caption)
+                            Text(receiptItems.isEmpty
+                                 ? "Build itemized receipt"
+                                 : "\(receiptItems.count) items · Tax \(model.formatCurrency(receiptTax)) · Tip \(model.formatCurrency(receiptTip))")
+                                .font(.caption.weight(.medium))
+                            Spacer()
+                            Text("Edit")
+                                .font(.caption.weight(.semibold))
+                        }
+                        .foregroundStyle(DuetTheme.textPrimary)
+                        .padding(12)
+                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(DuetTheme.surfaceElevated))
                     }
                 }
-            }
 
-            if splitMode == .customPercentage {
-                VStack(spacing: 8) {
-                    Slider(value: $customPartnerAPct, in: 0...100, step: 5)
-                        .tint(Color.white)
+                if parsedAmount > 0 {
                     HStack {
-                        Text("\(model.profile.partnerA.name) \(Int(customPartnerAPct))%")
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(DuetTheme.textSecondary)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("\(model.profile.partnerA.name)'s share")
+                                .font(.caption2)
+                                .foregroundStyle(DuetTheme.textMuted)
+                            Text(model.formatCurrency(liveComputedSplit.partnerAShare))
+                                .font(.subheadline.weight(.semibold))
+                                .monospacedDigit()
+                                .foregroundStyle(Color(hex: model.profile.partnerA.accentHex))
+                        }
                         Spacer()
-                        Text("\(model.profile.partnerB.name) \(100 - Int(customPartnerAPct))%")
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(DuetTheme.textSecondary)
+                        VStack(alignment: .trailing, spacing: 2) {
+                            Text("\(model.profile.partnerB.name)'s share")
+                                .font(.caption2)
+                                .foregroundStyle(DuetTheme.textMuted)
+                            Text(model.formatCurrency(liveComputedSplit.partnerBShare))
+                                .font(.subheadline.weight(.semibold))
+                                .monospacedDigit()
+                                .foregroundStyle(Color(hex: model.profile.partnerB.accentHex))
+                        }
                     }
-                }
-            } else if splitMode == .exactAmounts {
-                HStack(spacing: 10) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("\(model.profile.partnerA.name) ($)")
-                            .font(.caption2)
-                            .foregroundStyle(DuetTheme.textSecondary)
-                        TextField("0.00", text: $exactAText)
-                            .keyboardType(.decimalPad)
-                            .padding(9)
-                            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(DuetTheme.surfaceElevated))
-                    }
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("\(model.profile.partnerB.name) ($)")
-                            .font(.caption2)
-                            .foregroundStyle(DuetTheme.textSecondary)
-                        TextField("0.00", text: $exactBText)
-                            .keyboardType(.decimalPad)
-                            .padding(9)
-                            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(DuetTheme.surfaceElevated))
-                    }
-                }
-            } else if splitMode == .itemizedReceipt {
-                Button {
-                    showReceiptBuilder = true
-                } label: {
-                    HStack {
-                        Image(systemName: "list.bullet.rectangle")
-                            .font(.caption)
-                        Text(receiptItems.isEmpty
-                             ? "Build itemized receipt"
-                             : "\(receiptItems.count) items · Tax \(model.formatCurrency(receiptTax)) · Tip \(model.formatCurrency(receiptTip))")
-                            .font(.caption.weight(.medium))
-                        Spacer()
-                        Text("Edit")
-                            .font(.caption.weight(.semibold))
-                    }
-                    .foregroundStyle(DuetTheme.textPrimary)
                     .padding(12)
                     .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(DuetTheme.surfaceElevated))
                 }
-            }
-
-            if parsedAmount > 0 {
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("\(model.profile.partnerA.name)'s share")
-                            .font(.caption2)
-                            .foregroundStyle(DuetTheme.textMuted)
-                        Text(model.formatCurrency(liveComputedSplit.partnerAShare))
-                            .font(.subheadline.weight(.semibold))
-                            .monospacedDigit()
-                            .foregroundStyle(Color(hex: model.profile.partnerA.accentHex))
-                    }
-                    Spacer()
-                    VStack(alignment: .trailing, spacing: 2) {
-                        Text("\(model.profile.partnerB.name)'s share")
-                            .font(.caption2)
-                            .foregroundStyle(DuetTheme.textMuted)
-                        Text(model.formatCurrency(liveComputedSplit.partnerBShare))
-                            .font(.subheadline.weight(.semibold))
-                            .monospacedDigit()
-                            .foregroundStyle(Color(hex: model.profile.partnerB.accentHex))
-                    }
-                }
-                .padding(12)
-                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(DuetTheme.surfaceElevated))
             }
         }
         .duetCard()
@@ -395,10 +415,8 @@ struct AddTransactionSheet: View {
         let trimmedMerchant = merchant.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedMerchant.isEmpty, parsedAmount > 0 else { return }
 
-        let tags = tagsText
-            .split(separator: ",")
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
+        // Expenses logged quickly without "Split now" enter the Swipe-to-Sort deck (isReviewed = false).
+        let isImmediatelyReviewed = (kind != .expense) || setSplitNow
 
         let tx = DuetCore.Transaction(
             date: date,
@@ -409,8 +427,7 @@ struct AddTransactionSheet: View {
             accountId: selectedAccountId,
             paidBy: paidBy,
             split: draftSplitConfig,
-            isReviewed: true,
-            tags: tags,
+            isReviewed: isImmediatelyReviewed,
             notes: notes.trimmingCharacters(in: .whitespacesAndNewlines)
         )
         model.addTransaction(tx, applyRules: false)

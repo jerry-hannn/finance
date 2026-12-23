@@ -119,17 +119,17 @@ struct TransactionsView: View {
                                 showReviewQueue = true
                             } label: {
                                 HStack(spacing: 12) {
-                                    SymbolBadge(systemName: "tray.full", tint: DuetTheme.amber, size: 34)
+                                    SymbolBadge(systemName: "rectangle.stack", tint: DuetTheme.amber, size: 34)
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text("Review \(model.unreviewedTransactions.count) unreviewed")
+                                        Text("Swipe to sort \(model.unreviewedTransactions.count) unsorted")
                                             .font(.subheadline.weight(.semibold))
                                             .foregroundStyle(DuetTheme.textPrimary)
-                                        Text("Confirm categories and splits")
+                                        Text("Swipe left for 50/50 · right for solo")
                                             .font(.caption2)
                                             .foregroundStyle(DuetTheme.textSecondary)
                                     }
                                     Spacer()
-                                    Text("Review")
+                                    Text("Sort")
                                         .font(.caption.weight(.semibold))
                                         .foregroundStyle(DuetTheme.canvas)
                                         .padding(.horizontal, 11)
@@ -150,22 +150,14 @@ struct TransactionsView: View {
                                     .contentShape(Rectangle())
                                     .onTapGesture { selectedTransaction = tx }
                                     .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                                        Button {
-                                            model.markReviewed(id: tx.id, reviewed: !tx.isReviewed)
-                                            DuetHaptics.success()
-                                        } label: {
-                                            Label(tx.isReviewed ? "Unreview" : "Review", systemImage: "checkmark.circle")
-                                        }
-                                        .tint(DuetTheme.mint)
-
                                         if tx.kind == .expense {
                                             Button {
-                                                model.quickUpdateSplit(transactionId: tx.id, mode: .even)
-                                                DuetHaptics.tap()
+                                                model.quickUpdateSplit(transactionId: tx.id, mode: .personal)
+                                                DuetHaptics.success()
                                             } label: {
-                                                Label("50/50", systemImage: "equal.circle")
+                                                Label("Solo", systemImage: "person")
                                             }
-                                            .tint(DuetTheme.cyan)
+                                            .tint(DuetTheme.textSecondary)
                                         }
                                     }
                                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
@@ -174,6 +166,16 @@ struct TransactionsView: View {
                                             DuetHaptics.warning()
                                         } label: {
                                             Label("Delete", systemImage: "trash")
+                                        }
+
+                                        if tx.kind == .expense {
+                                            Button {
+                                                model.quickUpdateSplit(transactionId: tx.id, mode: .even)
+                                                DuetHaptics.success()
+                                            } label: {
+                                                Label("50/50", systemImage: "equal")
+                                            }
+                                            .tint(DuetTheme.mint)
                                         }
                                     }
                             }

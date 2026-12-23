@@ -165,22 +165,25 @@ struct DashboardView: View {
                     showReviewQueue = true
                 } label: {
                     HStack(spacing: 12) {
-                        SymbolBadge(systemName: "tray.full", tint: DuetTheme.amber, size: 36)
+                        SymbolBadge(systemName: "rectangle.stack", tint: DuetTheme.amber, size: 36)
 
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("\(unreviewed) expense\(unreviewed == 1 ? "" : "s") to review")
+                            Text("Swipe to sort \(unreviewed) expense\(unreviewed == 1 ? "" : "s")")
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(DuetTheme.textPrimary)
-                            Text("Confirm categories and splits")
+                            Text("Left for 50/50 · Right for solo")
                                 .font(.caption)
                                 .foregroundStyle(DuetTheme.textSecondary)
                         }
 
                         Spacer()
 
-                        Image(systemName: "chevron.right")
+                        Text("Sort")
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(DuetTheme.textMuted)
+                            .foregroundStyle(DuetTheme.canvas)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(Capsule().fill(Color.white))
                     }
                     .padding(14)
                 }
