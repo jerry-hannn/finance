@@ -5,11 +5,20 @@ options:
     iOS: "17.0"
   xcodeVersion: "16.0"
 
-packages:
-  DuetCore:
-    path: .
-
 targets:
+  DuetCore:
+    type: library.static
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: Packages/DuetCore/Sources/DuetCore
+    settings:
+      base:
+        DEFINES_MODULE: YES
+        PRODUCT_MODULE_NAME: DuetCore
+        SKIP_INSTALL: YES
+        SWIFT_VERSION: "5.9"
+
   Duet:
     type: application
     platform: iOS
@@ -27,5 +36,4 @@ targets:
         ENABLE_PREVIEWS: YES
         GENERATE_INFOPLIST_FILE: NO
     dependencies:
-      - package: DuetCore
-        product: DuetCore
+      - target: DuetCore
