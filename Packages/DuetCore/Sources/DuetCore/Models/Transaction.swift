@@ -207,6 +207,9 @@ public struct Transaction: Codable, Hashable, Identifiable, Sendable {
     public var notes: String
     public var reactions: [PartnerReaction]
     public var updatedAt: Date
+    public var externalId: String?
+    public var pendingExternalId: String?
+    public var isPending: Bool
 
     public init(
         id: UUID = UUID(),
@@ -223,7 +226,10 @@ public struct Transaction: Codable, Hashable, Identifiable, Sendable {
         tags: [String] = [],
         notes: String = "",
         reactions: [PartnerReaction] = [],
-        updatedAt: Date = Date()
+        updatedAt: Date = Date(),
+        externalId: String? = nil,
+        pendingExternalId: String? = nil,
+        isPending: Bool = false
     ) {
         self.id = id
         self.date = date
@@ -240,5 +246,36 @@ public struct Transaction: Codable, Hashable, Identifiable, Sendable {
         self.notes = notes
         self.reactions = reactions
         self.updatedAt = updatedAt
+        self.externalId = externalId
+        self.pendingExternalId = pendingExternalId
+        self.isPending = isPending
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, date, merchant, amount, kind, categoryId, accountId, paidBy, split
+        case isReviewed, isRecurring, tags, notes, reactions, updatedAt
+        case externalId, pendingExternalId, isPending
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try c.decode(UUID.self, forKey: .id)
+        self.date = try c.decode(Date.self, forKey: .date)
+        self.merchant = try c.decode(String.self, forKey: .merchant)
+        self.amount = abs(try c.decode(Decimal.self, forKey: .amount))
+        self.kind = try c.decode(TransactionKind.self, forKey: .kind)
+        self.categoryId = try c.decode(UUID.self, forKey: .categoryId)
+        self.accountId = try c.decode(UUID.self, forKey: .accountId)
+        self.paidBy = try c.decode(PartnerRole.self, forKey: .paidBy)
+        self.split = try c.decode(SplitConfiguration.self, forKey: .split)
+        self.isReviewed = try c.decodeIfPresent(Bool.self, forKey: .isReviewed) ?? false
+        self.isRecurring = try c.decodeIfPresent(Bool.self, forKey: .isRecurring) ?? false
+        self.tags = try c.decodeIfPresent([String].self, forKey: .tags) ?? []
+        self.notes = try c.decodeIfPresent(String.self, forKey: .notes) ?? ""
+        self.reactions = try c.decodeIfPresent([PartnerReaction].self, forKey: .reactions) ?? []
+        self.updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? self.date
+        self.externalId = try c.decodeIfPresent(String.self, forKey: .externalId)
+        self.pendingExternalId = try c.decodeIfPresent(String.self, forKey: .pendingExternalId)
+        self.isPending = try c.decodeIfPresent(Bool.self, forKey: .isPending) ?? false
     }
 }

@@ -1,0 +1,19 @@
+name = "duet-sync"
+main = "src/index.ts"
+compatibility_date = "2026-04-01"
+
+[vars]
+# Use "sandbox" while testing with fake Plaid accounts, then switch to "production" for Plaid Trial (10 free live Items).
+PLAID_ENV = "sandbox"
+PLAID_TRIAL_MAX_ITEMS = "10"
+
+# After running `npx wrangler d1 create duet-db`, paste the returned database_id below:
+[[d1_databases]]
+binding = "DB"
+database_name = "duet-db"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+migrations_dir = "migrations"
+
+# Automatic background Plaid sync every 6 hours so transactions stay fresh even if a webhook is missed.
+[triggers]
+crons = ["0 */6 * * *"]

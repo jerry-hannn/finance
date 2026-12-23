@@ -187,6 +187,7 @@ public struct Account: Codable, Hashable, Identifiable, Sendable {
     public var isHidden: Bool
     public var isManual: Bool
     public var externalProviderId: String?
+    public var plaidItemId: String?
     public var lastSyncedAt: Date
     public var balanceHistory: [BalanceSnapshot]
 
@@ -203,6 +204,7 @@ public struct Account: Codable, Hashable, Identifiable, Sendable {
         isHidden: Bool = false,
         isManual: Bool = true,
         externalProviderId: String? = nil,
+        plaidItemId: String? = nil,
         lastSyncedAt: Date = Date(),
         balanceHistory: [BalanceSnapshot] = []
     ) {
@@ -218,6 +220,7 @@ public struct Account: Codable, Hashable, Identifiable, Sendable {
         self.isHidden = isHidden
         self.isManual = isManual
         self.externalProviderId = externalProviderId
+        self.plaidItemId = plaidItemId
         self.lastSyncedAt = lastSyncedAt
         self.balanceHistory = balanceHistory.isEmpty
             ? [BalanceSnapshot(date: lastSyncedAt, balance: balance)]

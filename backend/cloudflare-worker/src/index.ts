@@ -1,0 +1,781 @@
+import {
+  decryptSecret,
+  encryptSecret,
+  generateInviteCode,
+  randomBase64Url,
+  sha256Hex,
+  timingSafeEqual,
+} from "./crypto.ts";
+import { renderPlaidErrorHtml, renderPlaidLinkHtml } from "./linkPages.ts";
+import { createPlaidClient, PlaidClientError, type PlaidClient } from "./plaid.ts";
+import type {
+  Env,
+  HouseholdRow,
+  PartnerRole,
+  PlaidAccountRow,
+  PlaidItemRow,
+  PlaidLinkSessionRow,
+  PlaidTransactionRow,
+} from "./types.ts";
+
+const JSON_HEADERS: Record<string, string> = {
+  "Content-Type": "application/json; charset=utf-8",
+  "Cache-Control": "no-store",
+};
+
+function json(data: unknown, status = 200): Response {
+  return new Response(JSON.stringify(data), { status, headers: JSON_HEADERS });
+}
+
+function errorJson(message: string, status = 400, code?: string, extra?: Record<string, unknown>): Response {
+  return json({ error: message, ...(code ? { code } : {}), ...(extra ?? {}) }, status);
+}
+
+function getEncryptionKey(env: Env): string {
+  const key = env.TOKEN_ENCRYPTION_KEY?.trim();
+  if (!key || key.length < 16) {
+    throw new Error(
+      "Missing TOKEN_ENCRYPTION_KEY secret (set with `npx wrangler secret put TOKEN_ENCRYPTION_KEY`)."
+    );
+  }
+  return key;
+}
+
+function getTrialMaxItems(env: Env): number {
+  const parsed = Number(env.PLAID_TRIAL_MAX_ITEMS ?? "10");
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 10;
+}
+
+function parseCookie(header: string | null, name: string): string | null {
+  if (!header) return null;
+  for (const part of header.split(";")) {
+    const [k, ...rest] = part.trim().split("=");
+    if (k === name) return decodeURIComponent(rest.join("="));
+  }
+  return null;
+}
+
+async function authenticateHousehold(request: Request, env: Env): Promise<HouseholdRow | null> {
+  const auth = request.headers.get("Authorization") ?? "";
+  if (!auth.startsWith("Bearer ")) return null;
+  const rawToken = auth.slice(7).trim();
+  if (!rawToken) return null;
+
+  const tokenHash = await sha256Hex(rawToken);
+  const row = await env.DB.prepare(
+    "SELECT id, invite_code, token_hash, workspace_json, workspace_version, updated_at, created_at FROM households WHERE token_hash = ?"
+  )
+    .bind(tokenHash)
+    .first<HouseholdRow>();
+  return row ?? null;
+}
+
+async function syncSinglePlaidItem(
+  item: PlaidItemRow,
+  env: Env,
+  plaid: PlaidClient
+): Promise<{ added: number; modified: number; removed: number }> {
+  const encKey = getEncryptionKey(env);
+  const accessToken = await decryptSecret(item.access_token_enc, encKey);
+  const nowIso = new Date().toISOString();
+
+  try {
+    const [accountsResp, txSync] = await Promise.all([
+      plaid.getAccounts(accessToken),
+      plaid.syncTransactions(accessToken, item.cursor),
+    ]);
+
+    const statements: D1PreparedStatement[] = [];
+
+    for (const acct of accountsResp.accounts) {
+      statements.push(
+        env.DB.prepare(
+          `INSERT INTO plaid_accounts (
+            account_id, item_id, household_id, partner_role, institution_name,
+            name, official_name, mask, type, subtype,
+            current_balance, available_balance, credit_limit, iso_currency_code, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(account_id) DO UPDATE SET
+            name = excluded.name,
+            official_name = excluded.official_name,
+            mask = excluded.mask,
+            type = excluded.type,
+            subtype = excluded.subtype,
+            current_balance = excluded.current_balance,
+            available_balance = excluded.available_balance,
+            credit_limit = excluded.credit_limit,
+            iso_currency_code = excluded.iso_currency_code,
+            updated_at = excluded.updated_at`
+        ).bind(
+          acct.account_id,
+          item.item_id,
+          item.household_id,
+          item.partner_role,
+          item.institution_name,
+          acct.name,
+          acct.official_name,
+          acct.mask,
+          acct.type,
+          acct.subtype,
+          acct.balances.current ?? 0,
+          acct.balances.available,
+          acct.balances.limit,
+          acct.balances.iso_currency_code ?? "USD",
+          nowIso
+        )
+      );
+    }
+
+    for (const tx of [...txSync.added, ...txSync.modified]) {
+      statements.push(
+        env.DB.prepare(
+          `INSERT INTO plaid_transactions (
+            transaction_id, item_id, account_id, household_id, partner_role,
+            pending_transaction_id, date, name, merchant_name, amount,
+            pending, pfc_primary, pfc_detailed, removed, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
+          ON CONFLICT(transaction_id) DO UPDATE SET
+            account_id = excluded.account_id,
+            pending_transaction_id = excluded.pending_transaction_id,
+            date = excluded.date,
+            name = excluded.name,
+            merchant_name = excluded.merchant_name,
+            amount = excluded.amount,
+            pending = excluded.pending,
+            pfc_primary = excluded.pfc_primary,
+            pfc_detailed = excluded.pfc_detailed,
+            removed = 0,
+            updated_at = excluded.updated_at`
+        ).bind(
+          tx.transaction_id,
+          item.item_id,
+          tx.account_id,
+          item.household_id,
+          item.partner_role,
+          tx.pending_transaction_id,
+          tx.date,
+          tx.name,
+          tx.merchant_name,
+          tx.amount,
+          tx.pending ? 1 : 0,
+          tx.personal_finance_category?.primary ?? null,
+          tx.personal_finance_category?.detailed ?? null,
+          nowIso
+        )
+      );
+    }
+
+    for (const removedId of txSync.removedIds) {
+      statements.push(
+        env.DB.prepare(
+          "UPDATE plaid_transactions SET removed = 1, updated_at = ? WHERE transaction_id = ? AND household_id = ?"
+        ).bind(nowIso, removedId, item.household_id)
+      );
+    }
+
+    statements.push(
+      env.DB.prepare(
+        "UPDATE plaid_items SET cursor = ?, status = 'active', error_message = NULL, last_synced_at = ? WHERE item_id = ?"
+      ).bind(txSync.nextCursor, nowIso, item.item_id)
+    );
+
+    // D1 free tier allows 50 statements per batch; chunk safely in groups of 40.
+    for (let i = 0; i < statements.length; i += 40) {
+      await env.DB.batch(statements.slice(i, i + 40));
+    }
+
+    return {
+      added: txSync.added.length,
+      modified: txSync.modified.length,
+      removed: txSync.removedIds.length,
+    };
+  } catch (err) {
+    const isLoginRequired =
+      err instanceof PlaidClientError &&
+      (err.errorCode === "ITEM_LOGIN_REQUIRED" || err.errorCode === "INVALID_ACCESS_TOKEN");
+    const status = isLoginRequired ? "login_required" : "error";
+    const message = err instanceof Error ? err.message : String(err);
+
+    await env.DB.prepare(
+      "UPDATE plaid_items SET status = ?, error_message = ? WHERE item_id = ?"
+    )
+      .bind(status, message, item.item_id)
+      .run();
+
+    throw err;
+  }
+}
+
+async function buildPlaidFeedPayload(householdId: string, env: Env) {
+  const [itemsRes, accountsRes, activeTxRes, removedTxRes] = await Promise.all([
+    env.DB.prepare(
+      `SELECT item_id, household_id, partner_role, institution_id, institution_name, status, error_message, last_synced_at, created_at
+       FROM plaid_items WHERE household_id = ? ORDER BY created_at ASC`
+    )
+      .bind(householdId)
+      .all<Omit<PlaidItemRow, "access_token_enc" | "cursor">>(),
+    env.DB.prepare(
+      `SELECT * FROM plaid_accounts WHERE household_id = ? ORDER BY institution_name ASC, name ASC`
+    )
+      .bind(householdId)
+      .all<PlaidAccountRow>(),
+    env.DB.prepare(
+      `SELECT * FROM plaid_transactions WHERE household_id = ? AND removed = 0 ORDER BY date DESC LIMIT 1500`
+    )
+      .bind(householdId)
+      .all<PlaidTransactionRow>(),
+    env.DB.prepare(
+      `SELECT transaction_id FROM plaid_transactions WHERE household_id = ? AND removed = 1 ORDER BY updated_at DESC LIMIT 500`
+    )
+      .bind(householdId)
+      .all<{ transaction_id: string }>(),
+  ]);
+
+  const items = (itemsRes.results ?? []).map((it) => ({
+    itemId: it.item_id,
+    partnerRole: it.partner_role,
+    institutionId: it.institution_id,
+    institutionName: it.institution_name,
+    status: it.status,
+    errorMessage: it.error_message,
+    lastSyncedAt: it.last_synced_at,
+  }));
+
+  const accounts = (accountsRes.results ?? []).map((a) => ({
+    accountId: a.account_id,
+    itemId: a.item_id,
+    partnerRole: a.partner_role,
+    institutionName: a.institution_name,
+    name: a.name,
+    officialName: a.official_name,
+    mask: a.mask,
+    type: a.type,
+    subtype: a.subtype,
+    currentBalance: a.current_balance,
+    availableBalance: a.available_balance,
+    creditLimit: a.credit_limit,
+    isoCurrencyCode: a.iso_currency_code,
+    updatedAt: a.updated_at,
+  }));
+
+  const transactions = (activeTxRes.results ?? []).map((t) => ({
+    transactionId: t.transaction_id,
+    itemId: t.item_id,
+    accountId: t.account_id,
+    partnerRole: t.partner_role,
+    pendingTransactionId: t.pending_transaction_id,
+    date: t.date,
+    name: t.name,
+    merchantName: t.merchant_name,
+    amount: t.amount,
+    pending: Boolean(t.pending),
+    categoryPrimary: t.pfc_primary,
+    categoryDetailed: t.pfc_detailed,
+  }));
+
+  return {
+    items,
+    usedTrialSlots: items.length,
+    maxTrialSlots: getTrialMaxItems(env),
+    accounts,
+    transactions,
+    removedTransactionIds: (removedTxRes.results ?? []).map((r) => r.transaction_id),
+  };
+}
+
+export function createWorkerHandler(plaidFactory: (env: Env) => PlaidClient = createPlaidClient) {
+  return {
+    async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+      const url = new URL(request.url);
+      const { pathname } = url;
+      const method = request.method.toUpperCase();
+
+      try {
+        // 1. Health Check
+        if (method === "GET" && pathname === "/health") {
+          return json({
+            ok: true,
+            service: "duet-cloudflare-worker",
+            plaidEnv: env.PLAID_ENV ?? "sandbox",
+            plaidConfigured: Boolean(env.PLAID_CLIENT_ID && env.PLAID_SECRET),
+            maxTrialSlots: getTrialMaxItems(env),
+          });
+        }
+
+        // 2. Hosted Plaid Link & OAuth Redirect Bridge (opened in iOS ASWebAuthenticationSession)
+        if (method === "GET" && (pathname === "/plaid/link" || pathname === "/plaid/oauth-redirect")) {
+          const isOAuth = pathname === "/plaid/oauth-redirect";
+          const sessionId =
+            url.searchParams.get("session") ??
+            parseCookie(request.headers.get("Cookie"), "duet_plaid_session");
+
+          if (!sessionId) {
+            return new Response(
+              renderPlaidErrorHtml("Missing bank link session. Please start again from Duet."),
+              { status: 400, headers: { "Content-Type": "text/html; charset=utf-8" } }
+            );
+          }
+
+          const session = await env.DB.prepare(
+            "SELECT * FROM plaid_link_sessions WHERE session_id = ?"
+          )
+            .bind(sessionId)
+            .first<PlaidLinkSessionRow>();
+
+          if (!session || new Date(session.expires_at).getTime() < Date.now()) {
+            return new Response(
+              renderPlaidErrorHtml("This bank connection session expired. Please tap Connect Bank again in Duet."),
+              { status: 410, headers: { "Content-Type": "text/html; charset=utf-8" } }
+            );
+          }
+
+          const html = renderPlaidLinkHtml(session, isOAuth);
+          const headers = new Headers({
+            "Content-Type": "text/html; charset=utf-8",
+            "Cache-Control": "no-store",
+          });
+          if (!isOAuth) {
+            headers.set(
+              "Set-Cookie",
+              `duet_plaid_session=${encodeURIComponent(sessionId)}; Path=/plaid; Max-Age=900; HttpOnly; Secure; SameSite=Lax`
+            );
+          }
+          return new Response(html, { status: 200, headers });
+        }
+
+        // 3. Household Bootstrap (Phone 1 creates household & gets invite code for Phone 2)
+        if (method === "POST" && pathname === "/api/households") {
+          const body = (await request.json().catch(() => ({}))) as { signupSecret?: string };
+          if (env.DUET_SIGNUP_SECRET) {
+            const supplied = body.signupSecret ?? "";
+            if (!timingSafeEqual(supplied, env.DUET_SIGNUP_SECRET)) {
+              return errorJson("Invalid signup secret.", 403, "INVALID_SIGNUP_SECRET");
+            }
+          }
+
+          const encKey = getEncryptionKey(env);
+          const householdId = crypto.randomUUID();
+          const syncToken = randomBase64Url(32);
+          const tokenHash = await sha256Hex(syncToken);
+          const inviteCode = generateInviteCode();
+          const encryptedToken = await encryptSecret(syncToken, encKey);
+          const nowIso = new Date().toISOString();
+
+          await env.DB.batch([
+            env.DB.prepare(
+              `INSERT INTO households (id, invite_code, token_hash, workspace_json, workspace_version, updated_at, created_at)
+               VALUES (?, ?, ?, NULL, 0, ?, ?)`
+            ).bind(householdId, inviteCode, tokenHash, nowIso, nowIso),
+            env.DB.prepare(
+              `INSERT INTO household_invite_tokens (invite_code, household_id, encrypted_sync_token, created_at)
+               VALUES (?, ?, ?, ?)`
+            ).bind(inviteCode, householdId, encryptedToken, nowIso),
+          ]);
+
+          return json({ householdId, syncToken, inviteCode }, 201);
+        }
+
+        // 4. Household Pairing (Phone 2 enters invite code to join the same household)
+        if (method === "POST" && pathname === "/api/households/join") {
+          const body = (await request.json().catch(() => ({}))) as { inviteCode?: string };
+          const code = (body.inviteCode ?? "").trim().toUpperCase();
+          if (!code) {
+            return errorJson("Invite code is required.", 400);
+          }
+
+          const row = await env.DB.prepare(
+            "SELECT household_id, encrypted_sync_token FROM household_invite_tokens WHERE invite_code = ?"
+          )
+            .bind(code)
+            .first<{ household_id: string; encrypted_sync_token: string }>();
+
+          if (!row) {
+            return errorJson("Invite code not found.", 404, "INVALID_INVITE_CODE");
+          }
+
+          const syncToken = await decryptSecret(row.encrypted_sync_token, getEncryptionKey(env));
+          return json({
+            householdId: row.household_id,
+            syncToken,
+            inviteCode: code,
+          });
+        }
+
+        // 5. Plaid Webhook Listener (unauthenticated from Plaid servers; triggers background sync)
+        if (method === "POST" && pathname === "/api/plaid/webhook") {
+          const body = (await request.json().catch(() => ({}))) as {
+            webhook_type?: string;
+            webhook_code?: string;
+            item_id?: string;
+            error?: { error_message?: string };
+          };
+
+          if (body.item_id) {
+            const item = await env.DB.prepare("SELECT * FROM plaid_items WHERE item_id = ?")
+              .bind(body.item_id)
+              .first<PlaidItemRow>();
+
+            if (item) {
+              if (
+                body.webhook_code === "ITEM_LOGIN_REQUIRED" ||
+                body.webhook_code === "PENDING_EXPIRATION"
+              ) {
+                await env.DB.prepare(
+                  "UPDATE plaid_items SET status = 'login_required', error_message = ? WHERE item_id = ?"
+                )
+                  .bind(body.error?.error_message ?? "Bank login needs refresh", item.item_id)
+                  .run();
+              } else if (
+                body.webhook_type === "TRANSACTIONS" &&
+                (body.webhook_code === "SYNC_UPDATES_AVAILABLE" ||
+                  body.webhook_code === "DEFAULT_UPDATE" ||
+                  body.webhook_code === "INITIAL_UPDATE" ||
+                  body.webhook_code === "HISTORICAL_UPDATE")
+              ) {
+                const plaid = plaidFactory(env);
+                ctx.waitUntil(
+                  syncSinglePlaidItem(item, env, plaid).catch(() => {
+                    /* error already persisted on plaid_items row */
+                  })
+                );
+              }
+            }
+          }
+
+          return json({ received: true });
+        }
+
+        // === Authenticated Household Endpoints ===
+        const household = await authenticateHousehold(request, env);
+        if (!household) {
+          return errorJson("Unauthorized — missing or invalid Bearer sync token.", 401, "UNAUTHORIZED");
+        }
+
+        // 6. Two-Phone Workspace Sync (GET)
+        if (method === "GET" && pathname === "/api/sync/workspace") {
+          return json({
+            householdId: household.id,
+            inviteCode: household.invite_code,
+            version: household.workspace_version,
+            updatedAt: household.updated_at,
+            workspace: household.workspace_json ? JSON.parse(household.workspace_json) : null,
+          });
+        }
+
+        // 7. Two-Phone Workspace Sync (PUT with optimistic concurrency control)
+        if (method === "PUT" && pathname === "/api/sync/workspace") {
+          const body = (await request.json().catch(() => null)) as {
+            baseVersion?: number;
+            workspace?: unknown;
+          } | null;
+
+          if (!body || !body.workspace || typeof body.workspace !== "object") {
+            return errorJson("Request body must include workspace JSON.", 400);
+          }
+
+          const baseVersion = typeof body.baseVersion === "number" ? body.baseVersion : 0;
+          if (household.workspace_version > 0 && baseVersion < household.workspace_version) {
+            return errorJson("Remote workspace is newer; merge locally and retry.", 409, "VERSION_CONFLICT", {
+              version: household.workspace_version,
+              updatedAt: household.updated_at,
+              workspace: household.workspace_json ? JSON.parse(household.workspace_json) : null,
+            });
+          }
+
+          const nextVersion = household.workspace_version + 1;
+          const nowIso = new Date().toISOString();
+          const serialized = JSON.stringify(body.workspace);
+
+          const updateResult = await env.DB.prepare(
+            `UPDATE households
+             SET workspace_json = ?, workspace_version = ?, updated_at = ?
+             WHERE id = ? AND workspace_version = ?`
+          )
+            .bind(serialized, nextVersion, nowIso, household.id, household.workspace_version)
+            .run();
+
+          if ((updateResult.meta?.changes ?? 0) === 0) {
+            const latest = await env.DB.prepare(
+              "SELECT workspace_json, workspace_version, updated_at FROM households WHERE id = ?"
+            )
+              .bind(household.id)
+              .first<Pick<HouseholdRow, "workspace_json" | "workspace_version" | "updated_at">>();
+            return errorJson("Concurrent write conflict; merge and retry.", 409, "VERSION_CONFLICT", {
+              version: latest?.workspace_version ?? household.workspace_version,
+              updatedAt: latest?.updated_at ?? nowIso,
+              workspace: latest?.workspace_json ? JSON.parse(latest.workspace_json) : null,
+            });
+          }
+
+          return json({
+            householdId: household.id,
+            version: nextVersion,
+            updatedAt: nowIso,
+          });
+        }
+
+        // 8. List Connected Plaid Items & Trial Slot Usage
+        if (method === "GET" && pathname === "/api/plaid/items") {
+          const feed = await buildPlaidFeedPayload(household.id, env);
+          return json({
+            items: feed.items,
+            usedTrialSlots: feed.usedTrialSlots,
+            maxTrialSlots: feed.maxTrialSlots,
+          });
+        }
+
+        // 9. Get Cached Plaid Feed (fast app-open refresh from webhook/cron data)
+        if (method === "GET" && pathname === "/api/plaid/feed") {
+          const feed = await buildPlaidFeedPayload(household.id, env);
+          return json(feed);
+        }
+
+        // 10. Create Plaid Link Token (New Item OR Update Mode) + Hosted OAuth Session
+        if (method === "POST" && pathname === "/api/plaid/link-token") {
+          const body = (await request.json().catch(() => ({}))) as {
+            partnerRole?: PartnerRole;
+            itemId?: string;
+          };
+
+          const partnerRole: PartnerRole = body.partnerRole === "partnerB" ? "partnerB" : "partnerA";
+          const plaid = plaidFactory(env);
+          const origin = url.origin;
+          const redirectUri = `${origin}/plaid/oauth-redirect`;
+          const webhookUrl = `${origin}/api/plaid/webhook`;
+
+          let accessToken: string | undefined;
+          let mode: "new" | "update" = "new";
+          let resolvedItemId: string | null = null;
+
+          if (body.itemId) {
+            const existingItem = await env.DB.prepare(
+              "SELECT * FROM plaid_items WHERE item_id = ? AND household_id = ?"
+            )
+              .bind(body.itemId, household.id)
+              .first<PlaidItemRow>();
+
+            if (!existingItem) {
+              return errorJson("Plaid item not found for Update Mode.", 404);
+            }
+            accessToken = await decryptSecret(existingItem.access_token_enc, getEncryptionKey(env));
+            mode = "update";
+            resolvedItemId = existingItem.item_id;
+          } else {
+            // Check free Trial Item cap before launching Plaid Link for a brand-new institution!
+            const countRow = await env.DB.prepare(
+              "SELECT COUNT(*) as cnt FROM plaid_items WHERE household_id = ?"
+            )
+              .bind(household.id)
+              .first<{ cnt: number }>();
+            const used = Number(countRow?.cnt ?? 0);
+            const maxSlots = getTrialMaxItems(env);
+            if (used >= maxSlots) {
+              return errorJson(
+                `Plaid Trial cap reached (${used}/${maxSlots} Items). Use Update Mode to refresh existing connections instead of linking new ones.`,
+                409,
+                "TRIAL_ITEM_CAP_REACHED"
+              );
+            }
+          }
+
+          const tokenResp = await plaid.createLinkToken({
+            clientUserId: `${household.id}_${partnerRole}`,
+            redirectUri,
+            webhookUrl,
+            accessToken,
+          });
+
+          const sessionId = randomBase64Url(24);
+          const now = Date.now();
+          const expiresAt = new Date(now + 15 * 60 * 1000).toISOString();
+
+          await env.DB.prepare(
+            `INSERT INTO plaid_link_sessions (session_id, household_id, partner_role, mode, item_id, link_token, expires_at, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+          )
+            .bind(
+              sessionId,
+              household.id,
+              partnerRole,
+              mode,
+              resolvedItemId,
+              tokenResp.link_token,
+              expiresAt,
+              new Date(now).toISOString()
+            )
+            .run();
+
+          return json({
+            linkToken: tokenResp.link_token,
+            expiration: tokenResp.expiration,
+            sessionId,
+            mode,
+            launchUrl: `${origin}/plaid/link?session=${encodeURIComponent(sessionId)}`,
+          });
+        }
+
+        // 11. Exchange Plaid Public Token (with Duplicate-Institution Guard + AES-256-GCM Encryption)
+        if (method === "POST" && pathname === "/api/plaid/exchange") {
+          const body = (await request.json().catch(() => ({}))) as {
+            publicToken?: string;
+            partnerRole?: PartnerRole;
+            institutionId?: string;
+            institutionName?: string;
+          };
+
+          if (!body.publicToken) {
+            return errorJson("publicToken is required.", 400);
+          }
+
+          const partnerRole: PartnerRole = body.partnerRole === "partnerB" ? "partnerB" : "partnerA";
+          const institutionId = (body.institutionId ?? "").trim();
+          const institutionName = (body.institutionName ?? "Connected Bank").trim();
+
+          // Duplicate-Item Guard: block linking the same (partner, institution) twice!
+          if (institutionId) {
+            const duplicate = await env.DB.prepare(
+              "SELECT item_id, institution_name FROM plaid_items WHERE household_id = ? AND partner_role = ? AND institution_id = ?"
+            )
+              .bind(household.id, partnerRole, institutionId)
+              .first<{ item_id: string; institution_name: string }>();
+
+            if (duplicate) {
+              return errorJson(
+                `${duplicate.institution_name} is already linked for this partner. Use Reconnect (Update Mode) instead so you don't burn a Plaid Trial slot.`,
+                409,
+                "DUPLICATE_INSTITUTION_ITEM",
+                { existingItemId: duplicate.item_id }
+              );
+            }
+          }
+
+          const plaid = plaidFactory(env);
+          const exchanged = await plaid.exchangePublicToken(body.publicToken);
+          const acctMeta = await plaid.getAccounts(exchanged.access_token);
+          const resolvedInstId = institutionId || acctMeta.item.institution_id || exchanged.item_id;
+
+          // Double-check resolved institution ID from Plaid in case metadata omitted it
+          const postDuplicate = await env.DB.prepare(
+            "SELECT item_id, institution_name FROM plaid_items WHERE household_id = ? AND partner_role = ? AND institution_id = ?"
+          )
+            .bind(household.id, partnerRole, resolvedInstId)
+            .first<{ item_id: string; institution_name: string }>();
+
+          if (postDuplicate) {
+            await plaid.removeItem(exchanged.access_token).catch(() => {});
+            return errorJson(
+              `${postDuplicate.institution_name} is already linked for this partner. Use Reconnect (Update Mode) instead.`,
+              409,
+              "DUPLICATE_INSTITUTION_ITEM",
+              { existingItemId: postDuplicate.item_id }
+            );
+          }
+
+          const encryptedAccessToken = await encryptSecret(
+            exchanged.access_token,
+            getEncryptionKey(env)
+          );
+          const nowIso = new Date().toISOString();
+
+          const newItem: PlaidItemRow = {
+            item_id: exchanged.item_id,
+            household_id: household.id,
+            partner_role: partnerRole,
+            institution_id: resolvedInstId,
+            institution_name: institutionName,
+            access_token_enc: encryptedAccessToken,
+            cursor: null,
+            status: "active",
+            error_message: null,
+            last_synced_at: null,
+            created_at: nowIso,
+          };
+
+          await env.DB.prepare(
+            `INSERT INTO plaid_items (
+              item_id, household_id, partner_role, institution_id, institution_name,
+              access_token_enc, cursor, status, error_message, last_synced_at, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, NULL, 'active', NULL, NULL, ?)`
+          )
+            .bind(
+              newItem.item_id,
+              newItem.household_id,
+              newItem.partner_role,
+              newItem.institution_id,
+              newItem.institution_name,
+              newItem.access_token_enc,
+              newItem.created_at
+            )
+            .run();
+
+          const syncStats = await syncSinglePlaidItem(newItem, env, plaid);
+          const feed = await buildPlaidFeedPayload(household.id, env);
+
+          return json({
+            itemId: newItem.item_id,
+            syncStats,
+            ...feed,
+          }, 201);
+        }
+
+        // 12. Manual Sync Trigger (all connected items or a single itemId after Update Mode)
+        if (method === "POST" && pathname === "/api/plaid/sync") {
+          const body = (await request.json().catch(() => ({}))) as { itemId?: string };
+          const itemsRes = body.itemId
+            ? await env.DB.prepare(
+                "SELECT * FROM plaid_items WHERE household_id = ? AND item_id = ?"
+              )
+                .bind(household.id, body.itemId)
+                .all<PlaidItemRow>()
+            : await env.DB.prepare("SELECT * FROM plaid_items WHERE household_id = ?")
+                .bind(household.id)
+                .all<PlaidItemRow>();
+
+          const plaid = plaidFactory(env);
+          const syncedItems: Array<{ itemId: string; added: number; modified: number; removed: number }> = [];
+          const errors: Array<{ itemId: string; institutionName: string; message: string }> = [];
+
+          for (const item of itemsRes.results ?? []) {
+            try {
+              const stats = await syncSinglePlaidItem(item, env, plaid);
+              syncedItems.push({ itemId: item.item_id, ...stats });
+            } catch (err) {
+              errors.push({
+                itemId: item.item_id,
+                institutionName: item.institution_name,
+                message: err instanceof Error ? err.message : String(err),
+              });
+            }
+          }
+
+          const feed = await buildPlaidFeedPayload(household.id, env);
+          return json({ syncedItems, errors, ...feed });
+        }
+
+        return errorJson("Route not found.", 404, "NOT_FOUND");
+      } catch (err) {
+        if (err instanceof PlaidClientError) {
+          return errorJson(err.message, err.status >= 400 ? err.status : 502, err.errorCode);
+        }
+        const message = err instanceof Error ? err.message : "Internal server error";
+        return errorJson(message, 500, "INTERNAL_ERROR");
+      }
+    },
+
+    async scheduled(_event: ScheduledEvent, env: Env, ctx: ExecutionContext): Promise<void> {
+      const plaid = plaidFactory(env);
+      const items = await env.DB.prepare(
+        "SELECT * FROM plaid_items WHERE status = 'active'"
+      ).all<PlaidItemRow>();
+
+      const jobs = (items.results ?? []).map((item) =>
+        syncSinglePlaidItem(item, env, plaid).catch(() => {
+          /* individual item failures are recorded on the plaid_items row */
+        })
+      );
+      ctx.waitUntil(Promise.all(jobs));
+    },
+  };
+}
+
+export default createWorkerHandler();

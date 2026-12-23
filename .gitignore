@@ -11,3 +11,7 @@ DerivedData/
 *.dSYM.zip
 *.dSYM
 xcuserdata/
+node_modules/
+.wrangler/
+.dev.vars
+

@@ -17,14 +17,14 @@ Living checklist tracking everything needed to take **Duet** from a polished sin
   - Deduplicates matching charges within a ±3-day window (e.g., instant Apple Pay tap vs. posted statement row) while preserving existing `50/50` / `Solo` swipe decisions.
 - [x] **Venmo & Apple Cash Settle-Up Deep Links**: Built `PaymentLinkBuilder` (`Packages/DuetCore/Sources/DuetCore/Services/PaymentLinkBuilder.swift`), editable partner Venmo handles in `SettingsView`, `LSApplicationQueriesSchemes` (`venmo`) in `Info.plist`, and one-tap **Venmo** (with web fallback) & **Apple Cash** (Messages) launchers in `SettleUpSheet`.
 
-## Phase 2 — Automated Bank Sync (Plaid / Hybrid)
-- [ ] **Lightweight Backend Proxy (Cloudflare Workers / Supabase Edge Functions / Fly.io)**: Securely hold `PLAID_CLIENT_ID` & `PLAID_SECRET`, serve `/link/token/create`, `/item/public_token/exchange`, `/transactions/sync`, and handle Plaid webhooks.
-- [ ] **Plaid Link iOS SDK Integration**: Implement `PlaidAPISyncProvider: BankSyncProvider` in `DuetCore` supporting OAuth webviews for Chase, Amex, Capital One, Bank of America, Bilt (Cardless), and Fidelity CMA (request Fidelity OAuth access in Plaid Dashboard).
-- [ ] **Item Cap Strategy (9 / 10 Free Plaid Trial Slots)**:
-  - *Confirmed Free Path (Plaid Trial — 10 live Items)*: Connect all 9 active logins (Jerry: Chase, Bilt, C1, BoA, Fidelity = 5; Alyssa: Chase, Amex, C1, Fidelity = 4) with 1 spare slot left over.
-  - *Duplicate-Link Guard*: Deleting a Plaid Trial Item does **not** return the slot, so the Phase 2 proxy must block re-linking an already connected `(partner, institution)` pair and always use Plaid Link **Update Mode** for re-authentication.
-- [ ] **Pending → Posted & Apple Pay Deduplication**: Connect Plaid's `pending_transaction_id` & `transactions/sync` cursor flow to `TransactionIngestionEngine` so instant Apple Pay logs merge seamlessly with posted Plaid charges while preserving `50/50` / `Solo` swipes.
-- [ ] **Auto-Detect Partner Settlements**: Detect Venmo/Zelle/Fidelity transfers between partners and prompt to record as a `Settlement` rather than income/expense.
+## Phase 2 — Automated Bank Sync & Free Two-Phone Sync (Cloudflare Workers + D1 + Plaid)
+- [x] **Cloudflare Workers + D1 Backend Proxy (`backend/cloudflare-worker/`)**: Zero-cost ($0/mo, never pauses, free 7-day Time Travel backups, no credit card) backend holding encrypted Plaid secrets (`AES-256-GCM`), optimistic two-phone workspace sync (`/api/sync/workspace`), household invite-code pairing (`/api/households`, `/api/households/join`), Plaid endpoints (`/api/plaid/link-token`, `/api/plaid/exchange`, `/api/plaid/sync`, `/api/plaid/feed`), webhooks (`/api/plaid/webhook`), and a 6-hour automatic Cron Trigger sync.
+- [x] **Plaid Link OAuth Integration (Free Apple ID Compatible)**: Built hosted `/plaid/link` & `/plaid/oauth-redirect` bridge pages opened via Apple's native `ASWebAuthenticationSession` (`DuetApp/Services/PlaidWebAuthSession.swift`, `duet://` callback in `Info.plist`) plus `CloudflareBackendClient` (`DuetCore`) & `BackendSyncManager` (`DuetApp/Services/BackendSyncManager.swift`) — supports Chase, Amex, Capital One, Bank of America, Bilt (Cardless), and Fidelity CMA OAuth with zero paid Apple Developer capabilities.
+- [x] **Item Cap Strategy & Duplicate-Link Guard (9 / 10 Free Plaid Trial Slots)**:
+  - D1 schema enforces `UNIQUE(household_id, partner_role, institution_id)` and blocks duplicate exchanges (`409 DUPLICATE_INSTITUTION_ITEM`) so neither partner can waste a Trial slot.
+  - Built-in **Trial Slot Meter** (`X / 10 free Trial slots`) and **Reconnect (Update Mode)** button inside `BankSyncSheet` (0 extra Trial slots used on re-auth).
+- [x] **Pending → Posted & Apple Pay Deduplication**: Added `externalId`, `pendingExternalId`, and `isPending` on `Transaction` plus `DuetStore.ingestPlaidFeed(_:)` to upgrade pending Plaid charges in place when posted while preserving `50/50` / `Solo` swipe decisions, remove canceled pending holds, and clean Fidelity CMA `SPAXX` sweeps + credit card autopays.
+- [x] **Auto-Detect Partner Settlements**: Added `TransactionIngestionEngine.detectPotentialPartnerSettlement(...)` and one-tap **Record as Settlement** prompt cards in `BankSyncSheet` when Venmo/Zelle/Apple Cash/Fidelity P2P transfers match a partner's name or handle.
 
 ## Phase 3 — Power Features & Polish
 - [ ] **Camera Receipt OCR (`VisionKit` + `Vision`)**: Snap a photo of Trader Joe's / Costco / restaurant receipts to auto-extract line items, tax, and tip into `ItemizedReceiptSheet`.

@@ -3,15 +3,29 @@ import Foundation
 /// Summary returned when ingesting external transactions (Apple Pay, CSV, or bank feeds).
 public struct IngestionBatchReport: Equatable, Sendable {
     public var addedCount: Int
+    public var updatedPendingCount: Int
+    public var removedCount: Int
     public var ignoredNoiseCount: Int
     public var deduplicatedCount: Int
     public var autoTransferCount: Int
+    public var potentialSettlementHints: [PotentialSettlementHint]
 
-    public init(addedCount: Int = 0, ignoredNoiseCount: Int = 0, deduplicatedCount: Int = 0, autoTransferCount: Int = 0) {
+    public init(
+        addedCount: Int = 0,
+        updatedPendingCount: Int = 0,
+        removedCount: Int = 0,
+        ignoredNoiseCount: Int = 0,
+        deduplicatedCount: Int = 0,
+        autoTransferCount: Int = 0,
+        potentialSettlementHints: [PotentialSettlementHint] = []
+    ) {
         self.addedCount = addedCount
+        self.updatedPendingCount = updatedPendingCount
+        self.removedCount = removedCount
         self.ignoredNoiseCount = ignoredNoiseCount
         self.deduplicatedCount = deduplicatedCount
         self.autoTransferCount = autoTransferCount
+        self.potentialSettlementHints = potentialSettlementHints
     }
 }
 
@@ -577,6 +591,200 @@ public final class DuetStore {
                 report.addedCount += 1
             }
         }
+        touchWorkspace()
+        return report
+    }
+
+    /// Reconciles a live Plaid feed from the Cloudflare Worker into DuetStore:
+    /// - Upserts account balances & credit limits by Plaid `account_id`
+    /// - Upgrades pending transactions -> posted in place while preserving 50/50 / Solo swipe decisions
+    /// - Removes canceled pending authorizations
+    /// - Filters Fidelity CMA SPAXX sweeps & auto-classifies CC autopays as `.transfer`
+    /// - Surfaces hints when a Venmo/Zelle/Apple Cash transfer looks like a partner settlement
+    @discardableResult
+    public func ingestPlaidFeed(_ feed: PlaidFeedPayload, now: Date = Date()) -> IngestionBatchReport {
+        var report = IngestionBatchReport()
+        var plaidAccountMap: [String: UUID] = [:]
+
+        // 1. Upsert Plaid accounts
+        for plaidAcct in feed.accounts {
+            let roundedBalance = CurrencyFormatter.roundCents(Decimal(plaidAcct.currentBalance))
+            let roundedLimit = plaidAcct.creditLimit.map { CurrencyFormatter.roundCents(Decimal($0)) }
+
+            if let idx = data.accounts.firstIndex(where: { $0.externalProviderId == plaidAcct.accountId }) {
+                let prevBalance = data.accounts[idx].balance
+                data.accounts[idx].name = plaidAcct.name
+                data.accounts[idx].institution = plaidAcct.institutionName
+                data.accounts[idx].mask = plaidAcct.mask ?? data.accounts[idx].mask
+                data.accounts[idx].balance = roundedBalance
+                data.accounts[idx].creditLimit = roundedLimit ?? data.accounts[idx].creditLimit
+                data.accounts[idx].plaidItemId = plaidAcct.itemId
+                data.accounts[idx].isManual = false
+                data.accounts[idx].lastSyncedAt = now
+                if prevBalance != roundedBalance {
+                    data.accounts[idx].balanceHistory.append(BalanceSnapshot(date: now, balance: roundedBalance))
+                    data.accounts[idx].balanceHistory.sort { $0.date < $1.date }
+                }
+                plaidAccountMap[plaidAcct.accountId] = data.accounts[idx].id
+            } else {
+                let newAccount = Account(
+                    name: plaidAcct.name,
+                    institution: plaidAcct.institutionName,
+                    type: plaidAcct.mappedAccountType,
+                    ownership: plaidAcct.mappedOwnership,
+                    balance: roundedBalance,
+                    creditLimit: roundedLimit,
+                    mask: plaidAcct.mask,
+                    isManual: false,
+                    externalProviderId: plaidAcct.accountId,
+                    plaidItemId: plaidAcct.itemId,
+                    lastSyncedAt: now
+                )
+                data.accounts.append(newAccount)
+                plaidAccountMap[plaidAcct.accountId] = newAccount.id
+            }
+        }
+
+        // Index existing Plaid accounts even if feed.accounts was partial
+        for acct in data.accounts {
+            if let ext = acct.externalProviderId, plaidAccountMap[ext] == nil {
+                plaidAccountMap[ext] = acct.id
+            }
+        }
+
+        // 2. Reconcile active/posted Plaid transactions (process posted first so pending->posted upgrades win before removals!)
+        let sortedIncoming = feed.transactions.sorted { lhs, rhs in
+            if lhs.pending != rhs.pending { return !lhs.pending }
+            return lhs.date > rhs.date
+        }
+
+        let isoDateParser = DateFormatter()
+        isoDateParser.locale = Locale(identifier: "en_US_POSIX")
+        isoDateParser.dateFormat = "yyyy-MM-dd"
+
+        var upgradedPendingIds: Set<String> = []
+
+        for incoming in sortedIncoming {
+            let txDate = isoDateParser.date(from: incoming.date) ?? now
+            let displayMerchant = (incoming.merchantName?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false)
+                ? incoming.merchantName!.trimmingCharacters(in: .whitespacesAndNewlines)
+                : incoming.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            let roundedAmount = CurrencyFormatter.roundCents(Decimal(abs(incoming.amount)))
+            guard roundedAmount > 0, !displayMerchant.isEmpty else { continue }
+
+            // Plaid convention: positive = outflow (expense), negative = inflow (income/refund)
+            let rawKind: TransactionKind = incoming.amount < 0 ? .income : .expense
+            let localAccountId = plaidAccountMap[incoming.accountId] ?? data.accounts.first?.id ?? UUID()
+
+            // Case A: Exact Plaid transaction_id already stored -> update metadata in place, preserve user's split/review!
+            if let existingIdx = data.transactions.firstIndex(where: { $0.externalId == incoming.transactionId }) {
+                var existing = data.transactions[existingIdx]
+                if existing.amount != roundedAmount || existing.isPending != incoming.pending || existing.merchant != displayMerchant {
+                    existing.amount = roundedAmount
+                    existing.date = txDate
+                    existing.merchant = displayMerchant
+                    existing.isPending = incoming.pending
+                    existing.updatedAt = now
+                    data.transactions[existingIdx] = existing
+                    report.updatedPendingCount += 1
+                }
+                continue
+            }
+
+            // Case B: Posted charge replacing an existing Pending Plaid charge -> upgrade in place & KEEP swipe split!
+            if let pendingId = incoming.pendingTransactionId,
+               let pendingIdx = data.transactions.firstIndex(where: { $0.externalId == pendingId }) {
+                var existing = data.transactions[pendingIdx]
+                existing.externalId = incoming.transactionId
+                existing.pendingExternalId = pendingId
+                existing.isPending = incoming.pending
+                existing.amount = roundedAmount
+                existing.date = txDate
+                existing.merchant = displayMerchant
+                existing.updatedAt = now
+                data.transactions[pendingIdx] = existing
+                upgradedPendingIds.insert(pendingId)
+                report.updatedPendingCount += 1
+                continue
+            }
+
+            // Case C: Brand-new Plaid transaction -> clean Fidelity sweeps, classify CC autopays, dedup against Apple Pay/manual
+            let mappedCategory = TransactionIngestionEngine.mapPlaidCategory(
+                primary: incoming.categoryPrimary,
+                detailed: incoming.categoryDetailed,
+                merchant: displayMerchant,
+                kind: rawKind,
+                categories: data.categories
+            )
+
+            let decision = TransactionIngestionEngine.evaluateIncoming(
+                date: txDate,
+                merchant: displayMerchant,
+                amount: roundedAmount,
+                kind: rawKind,
+                accountId: localAccountId,
+                paidBy: incoming.partnerRole,
+                explicitCategoryId: mappedCategory,
+                explicitSplit: .personal,
+                notes: incoming.name != displayMerchant ? incoming.name : "",
+                existingTransactions: data.transactions,
+                categories: data.categories,
+                rules: data.rules
+            )
+
+            switch decision {
+            case .ignoredNoise:
+                report.ignoredNoiseCount += 1
+            case .mergedDuplicate(let existingId):
+                // Attach externalId to the existing manual/Apple Pay transaction so future Plaid updates link cleanly!
+                if let idx = data.transactions.firstIndex(where: { $0.id == existingId }) {
+                    if data.transactions[idx].externalId == nil {
+                        data.transactions[idx].externalId = incoming.transactionId
+                        data.transactions[idx].isPending = incoming.pending
+                        data.transactions[idx].updatedAt = now
+                    }
+                }
+                report.deduplicatedCount += 1
+            case .accepted(var cleanTx):
+                cleanTx.externalId = incoming.transactionId
+                cleanTx.pendingExternalId = incoming.pendingTransactionId
+                cleanTx.isPending = incoming.pending
+                if cleanTx.kind == .transfer && rawKind != .transfer {
+                    report.autoTransferCount += 1
+                }
+                // Check for potential partner settlement (e.g. Venmo/Zelle to partner)
+                if let hint = TransactionIngestionEngine.detectPotentialPartnerSettlement(
+                    transactionId: cleanTx.id,
+                    merchant: cleanTx.merchant,
+                    notes: cleanTx.notes,
+                    amount: cleanTx.amount,
+                    date: cleanTx.date,
+                    paidBy: cleanTx.paidBy,
+                    profile: data.profile
+                ) {
+                    report.potentialSettlementHints.append(hint)
+                }
+                // Balance comes authoritatively from Plaid account snapshot, so do not double-adjust account balance.
+                addTransaction(cleanTx, applyRules: false, adjustAccountBalance: false)
+                report.addedCount += 1
+            }
+        }
+
+        // 3. Remove canceled pending transactions that were NOT upgraded to posted
+        let removedSet = Set(feed.removedTransactionIds).subtracting(upgradedPendingIds)
+        if !removedSet.isEmpty {
+            let toRemove = data.transactions.filter { tx in
+                guard let ext = tx.externalId else { return false }
+                return removedSet.contains(ext)
+            }
+            for tx in toRemove {
+                data.transactions.removeAll { $0.id == tx.id }
+                data.deletedRecordIds.insert(tx.id)
+                report.removedCount += 1
+            }
+        }
+
+        data.transactions.sort { $0.date > $1.date }
         touchWorkspace()
         return report
     }

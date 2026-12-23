@@ -76,6 +76,7 @@ struct DuetApp: App {
     @State private var model = DuetAppModel()
     @State private var lockManager = SecurityLockManager()
     @State private var cloudSync = CloudSyncManager()
+    @State private var backendSync = BackendSyncManager()
 
     var body: some Scene {
         WindowGroup {
@@ -84,6 +85,7 @@ struct DuetApp: App {
                     .environment(model)
                     .environment(lockManager)
                     .environment(cloudSync)
+                    .environment(backendSync)
 
                 // Face ID / Passcode Lock & App-Switcher Privacy Shield
                 if lockManager.isLockEnabled && (!lockManager.isUnlocked || scenePhase != .active) {
@@ -107,7 +109,9 @@ struct DuetApp: App {
                     if lockManager.isLockEnabled && !lockManager.isUnlocked {
                         Task { await lockManager.authenticate() }
                     }
-                    if cloudSync.isSyncEnabled {
+                    if backendSync.isConfigured {
+                        Task { await backendSync.syncAll(model: model) }
+                    } else if cloudSync.isSyncEnabled {
                         Task { await cloudSync.syncNow(model: model) }
                     }
                 case .background:
@@ -119,8 +123,17 @@ struct DuetApp: App {
             .onReceive(NotificationCenter.default.publisher(for: .duetWorkspaceDidChangeExternally)) { _ in
                 model.reloadFromDiskIfNeeded()
             }
-            #if canImport(UIKit) && canImport(CloudKit)
             .onAppear {
+                let syncRef = backendSync
+                let modelRef = model
+                model.onLocalMutation = { [weak syncRef, weak modelRef] in
+                    guard let syncRef, let modelRef else { return }
+                    syncRef.scheduleBackgroundSync(model: modelRef)
+                }
+                if backendSync.isConfigured {
+                    Task { await backendSync.syncAll(model: model) }
+                }
+                #if canImport(UIKit) && canImport(CloudKit)
                 appDelegate.onAcceptCloudKitShare = { metadata in
                     Task { await cloudSync.acceptShare(metadata: metadata, model: model) }
                 }
@@ -128,7 +141,9 @@ struct DuetApp: App {
                     DuetCloudShareInbox.pendingMetadata = nil
                     Task { await cloudSync.acceptShare(metadata: pending, model: model) }
                 }
+                #endif
             }
+            #if canImport(UIKit) && canImport(CloudKit)
             .onReceive(NotificationCenter.default.publisher(for: .duetAcceptedCloudKitShare)) { note in
                 if let metadata = note.object as? CKShare.Metadata {
                     DuetCloudShareInbox.pendingMetadata = nil
@@ -195,6 +210,7 @@ struct RootTabView: View {
     @Environment(DuetAppModel.self) private var model
     @Environment(SecurityLockManager.self) private var lockManager
     @Environment(CloudSyncManager.self) private var cloudSync
+    @Environment(BackendSyncManager.self) private var backendSync
 
     @State private var selectedTab: DuetTab = .home
     @State private var showAddTransaction = false
@@ -285,6 +301,7 @@ struct RootTabView: View {
                 .environment(model)
                 .environment(lockManager)
                 .environment(cloudSync)
+                .environment(backendSync)
         }
         .fullScreenCover(isPresented: Binding(
             get: { !model.profile.hasCompletedOnboarding },

@@ -160,10 +160,15 @@ public final class DuetAppModel {
         CurrencyFormatter.formatWhole(amount, currencyCode: data.profile.currencyCode, showSign: showSign)
     }
 
+    public var onLocalMutation: (() -> Void)?
+
     // MARK: - Mutations
 
-    private func syncFromStore() {
+    private func syncFromStore(notifySync: Bool = true) {
         data = store.data
+        if notifySync {
+            onLocalMutation?()
+        }
     }
 
     public func showToast(_ message: String) {
@@ -321,13 +326,52 @@ public final class DuetAppModel {
 
     public func reloadFromDiskIfNeeded() {
         if store.reloadFromDiskIfNewer() {
-            syncFromStore()
+            syncFromStore(notifySync: false)
         }
     }
 
     public func mergeRemoteWorkspace(_ remote: DuetWorkspaceData) {
         store.mergeRemoteWorkspace(remote)
+        syncFromStore(notifySync: false)
+    }
+
+    @discardableResult
+    public func ingestPlaidFeed(_ feed: PlaidFeedPayload, showToastSummary: Bool = true) -> IngestionBatchReport {
+        let report = store.ingestPlaidFeed(feed)
+        syncFromStore(notifySync: false)
+        if showToastSummary {
+            var parts: [String] = []
+            if report.addedCount > 0 { parts.append("+\(report.addedCount) new") }
+            if report.updatedPendingCount > 0 { parts.append("\(report.updatedPendingCount) posted") }
+            if report.ignoredNoiseCount > 0 { parts.append("\(report.ignoredNoiseCount) sweeps filtered") }
+            if report.autoTransferCount > 0 { parts.append("\(report.autoTransferCount) card payments") }
+            if !parts.isEmpty {
+                showToast("Plaid: " + parts.joined(separator: " · "))
+            } else {
+                showToast("All banks up to date")
+            }
+        }
+        return report
+    }
+
+    public func convertTransactionToSettlement(hint: PotentialSettlementHint) {
+        if var tx = data.transactions.first(where: { $0.id == hint.transactionId }) {
+            tx.kind = .transfer
+            tx.categoryId = DefaultCategories.transferId
+            tx.isReviewed = true
+            store.updateTransaction(tx)
+        }
+        let settlement = Settlement(
+            date: hint.date,
+            fromPartner: hint.fromPartner,
+            toPartner: hint.toPartner,
+            amount: hint.amount,
+            method: hint.suggestedMethod,
+            note: hint.merchant
+        )
+        store.recordSettlement(settlement)
         syncFromStore()
+        showToast("Recorded settlement from bank transfer")
     }
 
     @discardableResult

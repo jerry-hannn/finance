@@ -271,4 +271,116 @@ public enum TransactionIngestionEngine {
             .prefix(2)
             .joined(separator: " ")
     }
+
+    /// Maps Plaid's `personal_finance_category` onto Duet categories, falling back to merchant keyword heuristics.
+    public static func mapPlaidCategory(
+        primary: String?,
+        detailed: String?,
+        merchant: String,
+        kind: TransactionKind,
+        categories: [FinanceCategory]
+    ) -> UUID {
+        if kind == .income {
+            return categories.first(where: { $0.id == DefaultCategories.paycheckId })?.id ?? DefaultCategories.paycheckId
+        }
+        if kind == .transfer {
+            return categories.first(where: { $0.id == DefaultCategories.transferId })?.id ?? DefaultCategories.transferId
+        }
+
+        let det = (detailed ?? "").uppercased()
+        let pri = (primary ?? "").uppercased()
+
+        let mapped: UUID? = {
+            if det.contains("GROCER") || det.contains("SUPERMARKET") { return DefaultCategories.groceriesId }
+            if det.contains("COFFEE") || det.contains("TEA") || det.contains("CAFE") { return DefaultCategories.coffeeId }
+            if pri == "FOOD_AND_DRINK" { return DefaultCategories.diningId }
+            if det.contains("RENT") || det.contains("MORTGAGE") { return DefaultCategories.rentId }
+            if pri == "RENT_AND_UTILITIES" { return DefaultCategories.utilitiesId }
+            if pri == "TRANSPORTATION" { return DefaultCategories.transitId }
+            if pri == "TRAVEL" { return DefaultCategories.travelId }
+            if pri == "PERSONAL_CARE" || pri == "MEDICAL" { return DefaultCategories.wellnessId }
+            if det.contains("SUBSCRIPTION") || det.contains("STREAMING") { return DefaultCategories.subscriptionsId }
+            if pri == "HOME_IMPROVEMENT" { return DefaultCategories.homeId }
+            if pri == "GENERAL_MERCHANDISE" { return DefaultCategories.shoppingId }
+            if pri == "ENTERTAINMENT" { return DefaultCategories.dateNightId }
+            return nil
+        }()
+
+        if let mapped, categories.contains(where: { $0.id == mapped }) {
+            return mapped
+        }
+        return inferCategoryId(merchant: merchant, kind: kind, categories: categories)
+    }
+
+    /// Detects P2P transfers (Venmo, Zelle, Apple Cash, Fidelity P2P) likely representing a settle-up between partners.
+    public static func detectPotentialPartnerSettlement(
+        transactionId: UUID,
+        merchant: String,
+        notes: String = "",
+        amount: Decimal,
+        date: Date,
+        paidBy: PartnerRole,
+        profile: CoupleProfile
+    ) -> PotentialSettlementHint? {
+        let combined = "\(merchant) \(notes)".lowercased()
+        let p2pRails: [(keyword: String, method: SettlementMethod)] = [
+            ("venmo", .venmo),
+            ("zelle", .zelle),
+            ("apple cash", .appleCash),
+            ("cash app", .cash),
+            ("fidelity", .bankTransfer)
+        ]
+        guard let matchedRail = p2pRails.first(where: { combined.contains($0.keyword) }) else {
+            return nil
+        }
+
+        let otherRole = profile.otherRole(from: paidBy)
+        let otherPartner = profile.partner(for: otherRole)
+        let otherName = otherPartner.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let otherHandle = PaymentLinkBuilder.sanitizedVenmoHandle(otherPartner.venmoHandle)?.lowercased()
+
+        let matchesPartner = (!otherName.isEmpty && otherName.count >= 3 && combined.contains(otherName))
+            || (otherHandle != nil && combined.contains(otherHandle!))
+        guard matchesPartner else { return nil }
+
+        return PotentialSettlementHint(
+            transactionId: transactionId,
+            merchant: merchant,
+            amount: CurrencyFormatter.roundCents(abs(amount)),
+            date: date,
+            fromPartner: paidBy,
+            toPartner: otherRole,
+            suggestedMethod: matchedRail.method
+        )
+    }
+}
+
+/// Hint surfaced when an ingested P2P transfer looks like a settle-up payment between the two partners.
+public struct PotentialSettlementHint: Identifiable, Equatable, Sendable {
+    public var id: UUID { transactionId }
+    public let transactionId: UUID
+    public let merchant: String
+    public let amount: Decimal
+    public let date: Date
+    public let fromPartner: PartnerRole
+    public let toPartner: PartnerRole
+    public let suggestedMethod: SettlementMethod
+
+    public init(
+        transactionId: UUID,
+        merchant: String,
+        amount: Decimal,
+        date: Date,
+        fromPartner: PartnerRole,
+        toPartner: PartnerRole,
+        suggestedMethod: SettlementMethod
+    ) {
+        self.transactionId = transactionId
+        self.merchant = merchant
+        self.amount = amount
+        self.date = date
+        self.fromPartner = fromPartner
+        self.toPartner = toPartner
+        self.suggestedMethod = suggestedMethod
+    }
 }

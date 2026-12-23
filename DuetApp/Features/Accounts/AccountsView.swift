@@ -6,6 +6,7 @@ import DuetCore
 /// manual account management, investments portfolio, and Plaid-ready sync.
 struct AccountsView: View {
     @Environment(DuetAppModel.self) private var model
+    @Environment(BackendSyncManager.self) private var backendSync
 
     @State private var showAddAccount = false
     @State private var showBankSync = false
@@ -114,6 +115,7 @@ struct AccountsView: View {
         .sheet(isPresented: $showBankSync) {
             BankSyncSheet()
                 .environment(model)
+                .environment(backendSync)
         }
         .sheet(isPresented: $showInvestments) {
             NavigationStack {

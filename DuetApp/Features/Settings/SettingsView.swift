@@ -7,6 +7,7 @@ struct SettingsView: View {
     @Environment(DuetAppModel.self) private var model
     @Environment(SecurityLockManager.self) private var lockManager
     @Environment(CloudSyncManager.self) private var cloudSync
+    @Environment(BackendSyncManager.self) private var backendSync
     @Environment(\.dismiss) private var dismiss
 
     @State private var householdName = ""
@@ -42,18 +43,18 @@ struct SettingsView: View {
                         showCloudSync = true
                     } label: {
                         HStack {
-                            Label("Two-Phone iCloud Sync", systemImage: "icloud")
+                            Label("Two-Phone Sync (Cloudflare)", systemImage: "bolt.horizontal.icloud")
                             Spacer()
-                            Text(cloudSync.status.label)
+                            Text(backendSync.status.label)
                                 .font(.caption)
-                                .foregroundStyle(DuetTheme.textSecondary)
+                                .foregroundStyle(backendSync.isConfigured ? DuetTheme.mint : DuetTheme.textSecondary)
                         }
                     }
 
                     Button {
                         showApplePaySetup = true
                     } label: {
-                        Label("Apple Pay Auto-Capture", systemImage: "wave.3.right")
+                        Label("Apple Pay Shortcuts (Optional)", systemImage: "wave.3.right")
                     }
 
                     Toggle(isOn: Binding(
@@ -168,7 +169,7 @@ struct SettingsView: View {
             .sheet(isPresented: $showCloudSync) {
                 CloudSyncView()
                     .environment(model)
-                    .environment(cloudSync)
+                    .environment(backendSync)
             }
             .alert("Reload Demo Data?", isPresented: $showResetAlert) {
                 Button("Reload Demo", role: .destructive) {
