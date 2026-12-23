@@ -1,15 +1,184 @@
 import SwiftUI
 import DuetCore
+#if canImport(UIKit) && canImport(CloudKit)
+import UIKit
+import CloudKit
+
+@MainActor
+enum DuetCloudShareInbox {
+    static var pendingMetadata: CKShare.Metadata?
+}
+
+final class DuetAppDelegate: NSObject, UIApplicationDelegate {
+    var onAcceptCloudKitShare: ((CKShare.Metadata) -> Void)?
+
+    func application(
+        _ application: UIApplication,
+        configurationForConnecting connectingSceneSession: UISceneSession,
+        options: UIScene.ConnectionOptions
+    ) -> UISceneConfiguration {
+        let config = UISceneConfiguration(
+            name: connectingSceneSession.configuration.name,
+            sessionRole: connectingSceneSession.role
+        )
+        config.delegateClass = DuetSceneDelegate.self
+        return config
+    }
+
+    func application(
+        _ application: UIApplication,
+        userDidAcceptCloudKitShareWith cloudKitShareMetadata: CKShare.Metadata
+    ) {
+        onAcceptCloudKitShare?(cloudKitShareMetadata)
+    }
+}
+
+final class DuetSceneDelegate: NSObject, UIWindowSceneDelegate {
+    func scene(
+        _ scene: UIScene,
+        willConnectTo session: UISceneSession,
+        options connectionOptions: UIScene.ConnectionOptions
+    ) {
+        if let metadata = connectionOptions.cloudKitShareMetadata {
+            Task { @MainActor in
+                DuetCloudShareInbox.pendingMetadata = metadata
+                NotificationCenter.default.post(
+                    name: .duetAcceptedCloudKitShare,
+                    object: metadata
+                )
+            }
+        }
+    }
+
+    func windowScene(
+        _ windowScene: UIWindowScene,
+        userDidAcceptCloudKitShareWith cloudKitShareMetadata: CKShare.Metadata
+    ) {
+        NotificationCenter.default.post(
+            name: .duetAcceptedCloudKitShare,
+            object: cloudKitShareMetadata
+        )
+    }
+}
+
+extension Notification.Name {
+    static let duetAcceptedCloudKitShare = Notification.Name("com.duetmoney.acceptedCloudKitShare")
+}
+#endif
 
 @main
 struct DuetApp: App {
+    #if canImport(UIKit) && canImport(CloudKit)
+    @UIApplicationDelegateAdaptor(DuetAppDelegate.self) private var appDelegate
+    #endif
+    @Environment(\.scenePhase) private var scenePhase
+
     @State private var model = DuetAppModel()
+    @State private var lockManager = SecurityLockManager()
+    @State private var cloudSync = CloudSyncManager()
 
     var body: some Scene {
         WindowGroup {
-            RootTabView()
-                .environment(model)
-                .preferredColorScheme(.dark)
+            ZStack {
+                RootTabView()
+                    .environment(model)
+                    .environment(lockManager)
+                    .environment(cloudSync)
+
+                // Face ID / Passcode Lock & App-Switcher Privacy Shield
+                if lockManager.isLockEnabled && (!lockManager.isUnlocked || scenePhase != .active) {
+                    PrivacyLockOverlayView(
+                        isUnlocked: lockManager.isUnlocked,
+                        biometryName: lockManager.biometryDisplayName,
+                        biometryIcon: lockManager.biometryIconName,
+                        errorMessage: lockManager.lastAuthError,
+                        onUnlock: {
+                            Task { await lockManager.authenticate() }
+                        }
+                    )
+                    .transition(.opacity)
+                }
+            }
+            .preferredColorScheme(.dark)
+            .onChange(of: scenePhase) { _, newPhase in
+                switch newPhase {
+                case .active:
+                    model.reloadFromDiskIfNeeded()
+                    if lockManager.isLockEnabled && !lockManager.isUnlocked {
+                        Task { await lockManager.authenticate() }
+                    }
+                    if cloudSync.isSyncEnabled {
+                        Task { await cloudSync.syncNow(model: model) }
+                    }
+                case .background:
+                    lockManager.lockIfEnabled()
+                default:
+                    break
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .duetWorkspaceDidChangeExternally)) { _ in
+                model.reloadFromDiskIfNeeded()
+            }
+            #if canImport(UIKit) && canImport(CloudKit)
+            .onAppear {
+                appDelegate.onAcceptCloudKitShare = { metadata in
+                    Task { await cloudSync.acceptShare(metadata: metadata, model: model) }
+                }
+                if let pending = DuetCloudShareInbox.pendingMetadata {
+                    DuetCloudShareInbox.pendingMetadata = nil
+                    Task { await cloudSync.acceptShare(metadata: pending, model: model) }
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .duetAcceptedCloudKitShare)) { note in
+                if let metadata = note.object as? CKShare.Metadata {
+                    DuetCloudShareInbox.pendingMetadata = nil
+                    Task { await cloudSync.acceptShare(metadata: metadata, model: model) }
+                }
+            }
+            #endif
+        }
+    }
+}
+
+private struct PrivacyLockOverlayView: View {
+    let isUnlocked: Bool
+    let biometryName: String
+    let biometryIcon: String
+    let errorMessage: String?
+    let onUnlock: () -> Void
+
+    var body: some View {
+        ZStack {
+            DuetTheme.canvas.ignoresSafeArea()
+            VStack(spacing: 18) {
+                Text("duet")
+                    .font(.system(size: 34, weight: .bold))
+                    .tracking(-0.8)
+                    .foregroundStyle(DuetTheme.textPrimary)
+
+                if !isUnlocked {
+                    Button(action: onUnlock) {
+                        HStack(spacing: 8) {
+                            Image(systemName: biometryIcon)
+                            Text("Unlock with \(biometryName)")
+                                .font(.subheadline.weight(.semibold))
+                        }
+                        .foregroundStyle(DuetTheme.canvas)
+                        .padding(.horizontal, 24)
+                        .padding(.vertical, 13)
+                        .background(Capsule().fill(Color.white))
+                    }
+                    .padding(.top, 8)
+
+                    if let errorMessage {
+                        Text(errorMessage)
+                            .font(.caption)
+                            .foregroundStyle(DuetTheme.textSecondary)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 32)
+                    }
+                }
+            }
         }
     }
 }
@@ -24,6 +193,9 @@ enum DuetTab: Int, CaseIterable, Hashable {
 
 struct RootTabView: View {
     @Environment(DuetAppModel.self) private var model
+    @Environment(SecurityLockManager.self) private var lockManager
+    @Environment(CloudSyncManager.self) private var cloudSync
+
     @State private var selectedTab: DuetTab = .home
     @State private var showAddTransaction = false
     @State private var showMoneyDate = false
@@ -90,7 +262,7 @@ struct RootTabView: View {
                 .padding(.bottom, 64)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
                 .onAppear {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2.4) {
                         withAnimation(.easeOut(duration: 0.2)) {
                             if model.lastToastMessage == toast {
                                 model.lastToastMessage = nil
@@ -111,6 +283,8 @@ struct RootTabView: View {
         .sheet(isPresented: $showSettings) {
             SettingsView()
                 .environment(model)
+                .environment(lockManager)
+                .environment(cloudSync)
         }
         .fullScreenCover(isPresented: Binding(
             get: { !model.profile.hasCompletedOnboarding },

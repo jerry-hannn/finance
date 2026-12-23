@@ -22,10 +22,11 @@ final class CSVAndPersistenceTests: XCTestCase {
         XCTAssertEqual(rows[1].kind, .income)
         XCTAssertEqual(rows[1].amount, 2900)
 
-        let store = DuetStore(data: DemoDataFactory.makeDemoWorkspace())
-        let acctId = store.data.accounts[0].id
-        let importedCount = store.importCSVRows(rows, accountId: acctId, paidBy: .partnerA, defaultSplitMode: .even)
-        XCTAssertEqual(importedCount, 2)
+        let acct = Account(name: "Checking", institution: "Fidelity", type: .checking, ownership: .partnerA, balance: 5000)
+        let store = DuetStore(data: DuetWorkspaceData(accounts: [acct]))
+        let report = store.importCSVRows(rows, accountId: acct.id, paidBy: .partnerA, defaultSplitMode: .even)
+        XCTAssertEqual(report.addedCount, 2)
+        XCTAssertEqual(report.deduplicatedCount, 0)
 
         let exported = CSVService.exportTransactions(
             store.data.transactions,

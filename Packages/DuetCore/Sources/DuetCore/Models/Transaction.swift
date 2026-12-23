@@ -206,6 +206,7 @@ public struct Transaction: Codable, Hashable, Identifiable, Sendable {
     public var tags: [String]
     public var notes: String
     public var reactions: [PartnerReaction]
+    public var updatedAt: Date
 
     public init(
         id: UUID = UUID(),
@@ -221,7 +222,8 @@ public struct Transaction: Codable, Hashable, Identifiable, Sendable {
         isRecurring: Bool = false,
         tags: [String] = [],
         notes: String = "",
-        reactions: [PartnerReaction] = []
+        reactions: [PartnerReaction] = [],
+        updatedAt: Date = Date()
     ) {
         self.id = id
         self.date = date
@@ -237,5 +239,6 @@ public struct Transaction: Codable, Hashable, Identifiable, Sendable {
         self.tags = tags
         self.notes = notes
         self.reactions = reactions
+        self.updatedAt = updatedAt
     }
 }

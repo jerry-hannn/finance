@@ -8,6 +8,7 @@ struct BankSyncSheet: View {
 
     @State private var selectedOwnership: AccountOwnership = .joint
     @State private var showCSVImport = false
+    @State private var showApplePaySetup = false
 
     var body: some View {
         NavigationStack {
@@ -22,7 +23,7 @@ struct BankSyncSheet: View {
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(DuetTheme.textPrimary)
                         }
-                        Text("Duet works completely offline with manual accounts and CSV statements. To connect live banks later, implement the BankSyncProvider protocol with Plaid Link.")
+                        Text("Capture daily card spend automatically via Apple Pay Shortcuts, import Fidelity CMA / card CSVs (with SPAXX & autopay cleaning), or connect live Plaid in Phase 2.")
                             .font(.caption)
                             .foregroundStyle(DuetTheme.textSecondary)
                     }
@@ -30,15 +31,37 @@ struct BankSyncSheet: View {
                     .duetCard()
 
                     Button {
+                        showApplePaySetup = true
+                    } label: {
+                        HStack(spacing: 12) {
+                            SymbolBadge(systemName: "wave.3.right", tint: DuetTheme.mint, size: 38)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Apple Pay Auto-Capture")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(DuetTheme.textPrimary)
+                                Text("Log taps automatically into Swipe-to-Sort")
+                                    .font(.caption)
+                                    .foregroundStyle(DuetTheme.textSecondary)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(DuetTheme.textMuted)
+                        }
+                        .duetCard(padding: 14)
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
                         showCSVImport = true
                     } label: {
                         HStack(spacing: 12) {
-                            SymbolBadge(systemName: "square.and.arrow.down", tint: DuetTheme.mint, size: 38)
+                            SymbolBadge(systemName: "square.and.arrow.down", tint: DuetTheme.cyan, size: 38)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Import Bank or Monarch CSV")
+                                Text("Import Bank or Fidelity CSV")
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(DuetTheme.textPrimary)
-                                Text("Paste statements directly into your ledger")
+                                Text("Auto-filters SPAXX sweeps & card autopays")
                                     .font(.caption)
                                     .foregroundStyle(DuetTheme.textSecondary)
                             }
@@ -110,6 +133,10 @@ struct BankSyncSheet: View {
             }
             .sheet(isPresented: $showCSVImport) {
                 CSVImportExportView()
+                    .environment(model)
+            }
+            .sheet(isPresented: $showApplePaySetup) {
+                ApplePaySetupView()
                     .environment(model)
             }
         }

@@ -319,16 +319,53 @@ public final class DuetAppModel {
         syncFromStore()
     }
 
+    public func reloadFromDiskIfNeeded() {
+        if store.reloadFromDiskIfNewer() {
+            syncFromStore()
+        }
+    }
+
+    public func mergeRemoteWorkspace(_ remote: DuetWorkspaceData) {
+        store.mergeRemoteWorkspace(remote)
+        syncFromStore()
+    }
+
+    @discardableResult
+    public func simulateApplePayTap(
+        amount: Decimal,
+        merchant: String,
+        cardName: String? = nil,
+        date: Date = Date()
+    ) -> IngestionDecision {
+        let decision = store.ingestApplePayTap(
+            amount: amount,
+            merchant: merchant,
+            cardName: cardName,
+            date: date,
+            paidBy: data.profile.activeUserRole
+        )
+        syncFromStore()
+        if case .accepted(let tx) = decision {
+            showToast("Captured \(tx.merchant) into Swipe queue")
+        }
+        return decision
+    }
+
+    @discardableResult
     public func importCSVRows(
         _ rows: [CSVParsedRow],
         accountId: UUID,
         paidBy: PartnerRole,
         defaultSplitMode: SplitMode
-    ) -> Int {
-        let count = store.importCSVRows(rows, accountId: accountId, paidBy: paidBy, defaultSplitMode: defaultSplitMode)
+    ) -> IngestionBatchReport {
+        let report = store.importCSVRows(rows, accountId: accountId, paidBy: paidBy, defaultSplitMode: defaultSplitMode)
         syncFromStore()
-        showToast("Imported \(count) transactions")
-        return count
+        var parts = ["Imported \(report.addedCount)"]
+        if report.ignoredNoiseCount > 0 { parts.append("\(report.ignoredNoiseCount) sweeps filtered") }
+        if report.autoTransferCount > 0 { parts.append("\(report.autoTransferCount) card payments") }
+        if report.deduplicatedCount > 0 { parts.append("\(report.deduplicatedCount) dupes skipped") }
+        showToast(parts.joined(separator: " · "))
+        return report
     }
 
     public func exportCSV() -> String {
@@ -351,7 +388,7 @@ public final class DuetAppModel {
                 paidBy: paidBy,
                 referenceDate: Date()
             )
-            store.ingestBankSyncResult(result)
+            _ = store.ingestBankSyncResult(result)
             syncFromStore()
             showToast("Synced \(result.importedAccounts.first?.name ?? "account")")
         } catch {

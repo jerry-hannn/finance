@@ -1,8 +1,25 @@
 import Foundation
 
+/// Summary returned when ingesting external transactions (Apple Pay, CSV, or bank feeds).
+public struct IngestionBatchReport: Equatable, Sendable {
+    public var addedCount: Int
+    public var ignoredNoiseCount: Int
+    public var deduplicatedCount: Int
+    public var autoTransferCount: Int
+
+    public init(addedCount: Int = 0, ignoredNoiseCount: Int = 0, deduplicatedCount: Int = 0, autoTransferCount: Int = 0) {
+        self.addedCount = addedCount
+        self.ignoredNoiseCount = ignoredNoiseCount
+        self.deduplicatedCount = deduplicatedCount
+        self.autoTransferCount = autoTransferCount
+    }
+}
+
 /// Complete serializable state of a Duet couple household.
 public struct DuetWorkspaceData: Codable, Equatable, Sendable {
     public var schemaVersion: Int
+    public var lastModifiedAt: Date
+    public var deletedRecordIds: Set<UUID>
     public var profile: CoupleProfile
     public var accounts: [Account]
     public var holdings: [InvestmentHolding]
@@ -16,6 +33,8 @@ public struct DuetWorkspaceData: Codable, Equatable, Sendable {
 
     public init(
         schemaVersion: Int = 2,
+        lastModifiedAt: Date = Date(),
+        deletedRecordIds: Set<UUID> = [],
         profile: CoupleProfile = CoupleProfile(),
         accounts: [Account] = [],
         holdings: [InvestmentHolding] = [],
@@ -28,6 +47,8 @@ public struct DuetWorkspaceData: Codable, Equatable, Sendable {
         rules: [TransactionRule] = []
     ) {
         self.schemaVersion = schemaVersion
+        self.lastModifiedAt = lastModifiedAt
+        self.deletedRecordIds = deletedRecordIds
         self.profile = profile
         self.accounts = accounts
         self.holdings = holdings
@@ -49,7 +70,15 @@ public final class DuetRepository: Sendable {
         self.fileURL = fileURL
     }
 
+    /// Optional App Group container identifier for sharing data with Widgets & Shortcuts extensions.
+    public static let appGroupIdentifier = "group.com.duetmoney.duet"
+
     public static func defaultDocumentsURL() -> URL {
+        #if canImport(Darwin)
+        if let groupURL = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupIdentifier) {
+            return groupURL.appendingPathComponent("duet_workspace_v2.json")
+        }
+        #endif
         let base = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSTemporaryDirectory())
         return base.appendingPathComponent("duet_workspace_v2.json")
@@ -83,7 +112,7 @@ public final class DuetRepository: Sendable {
 }
 
 /// High-level state manager encapsulating all CRUD mutations, rule evaluation,
-/// account balance reconciliation, and persistence.
+/// Fidelity CMA & CC payment cleaning, two-phone merging, account reconciliation, and persistence.
 public final class DuetStore {
     public private(set) var data: DuetWorkspaceData
     private let repository: DuetRepository?
@@ -107,16 +136,38 @@ public final class DuetStore {
         try? repository?.save(data)
     }
 
+    /// Reloads latest JSON from disk (e.g., after an Apple Pay AppIntent writes in the background).
+    @discardableResult
+    public func reloadFromDiskIfNewer() -> Bool {
+        guard let repo = repository, let disk = try? repo.load() else { return false }
+        if disk.lastModifiedAt > data.lastModifiedAt || disk.transactions.count != data.transactions.count {
+            data = WorkspaceMerger.merge(local: data, remote: disk)
+            return true
+        }
+        return false
+    }
+
+    /// Merges a remote household snapshot (e.g. from CloudKit) into local state and persists.
+    public func mergeRemoteWorkspace(_ remote: DuetWorkspaceData) {
+        data = WorkspaceMerger.merge(local: data, remote: remote)
+        persistIfNeeded()
+    }
+
+    private func touchWorkspace() {
+        data.lastModifiedAt = Date()
+        persistIfNeeded()
+    }
+
     // MARK: - Profile & Household
 
     public func updateProfile(_ profile: CoupleProfile) {
         data.profile = profile
-        persistIfNeeded()
+        touchWorkspace()
     }
 
     public func resetToDemoData(referenceDate: Date = Date()) {
         data = DemoDataFactory.makeDemoWorkspace(referenceDate: referenceDate)
-        persistIfNeeded()
+        touchWorkspace()
     }
 
     public func startFreshBlankHousehold(profile: CoupleProfile) {
@@ -137,37 +188,37 @@ public final class DuetStore {
             profile: cleanProfile,
             accounts: [
                 Account(
-                    name: "\(cleanProfile.partnerA.name)'s Checking",
-                    institution: "Manual Bank",
+                    name: "\(cleanProfile.partnerA.name) Fidelity CMA",
+                    institution: "Fidelity",
                     type: .checking,
                     ownership: .partnerA,
-                    balance: 2500
+                    balance: 5000
                 ),
                 Account(
-                    name: "\(cleanProfile.partnerB.name)'s Checking",
-                    institution: "Manual Bank",
+                    name: "\(cleanProfile.partnerB.name) Fidelity CMA",
+                    institution: "Fidelity",
                     type: .checking,
                     ownership: .partnerB,
-                    balance: 2500
+                    balance: 5000
                 )
             ],
             categories: DefaultCategories.all,
             budgets: defaultBudgets
         )
-        persistIfNeeded()
+        touchWorkspace()
     }
 
     // MARK: - Accounts & Investments
 
     public func addAccount(_ account: Account) {
         data.accounts.append(account)
-        persistIfNeeded()
+        touchWorkspace()
     }
 
     public func updateAccount(_ account: Account) {
         guard let idx = data.accounts.firstIndex(where: { $0.id == account.id }) else { return }
         data.accounts[idx] = account
-        persistIfNeeded()
+        touchWorkspace()
     }
 
     public func updateAccountBalance(accountId: UUID, newBalance: Decimal, at date: Date = Date()) {
@@ -176,33 +227,37 @@ public final class DuetStore {
         data.accounts[idx].lastSyncedAt = date
         data.accounts[idx].balanceHistory.append(BalanceSnapshot(date: date, balance: newBalance))
         data.accounts[idx].balanceHistory.sort { $0.date < $1.date }
-        persistIfNeeded()
+        touchWorkspace()
     }
 
     public func deleteAccount(id: UUID) {
         data.accounts.removeAll { $0.id == id }
+        let removedHoldings = data.holdings.filter { $0.accountId == id }.map(\.id)
         data.holdings.removeAll { $0.accountId == id }
-        persistIfNeeded()
+        data.deletedRecordIds.insert(id)
+        for hid in removedHoldings { data.deletedRecordIds.insert(hid) }
+        touchWorkspace()
     }
 
     public func addHolding(_ holding: InvestmentHolding) {
         data.holdings.append(holding)
         syncInvestmentAccountBalance(accountId: holding.accountId)
-        persistIfNeeded()
+        touchWorkspace()
     }
 
     public func updateHolding(_ holding: InvestmentHolding) {
         guard let idx = data.holdings.firstIndex(where: { $0.id == holding.id }) else { return }
         data.holdings[idx] = holding
         syncInvestmentAccountBalance(accountId: holding.accountId)
-        persistIfNeeded()
+        touchWorkspace()
     }
 
     public func deleteHolding(id: UUID) {
         let acctId = data.holdings.first(where: { $0.id == id })?.accountId
         data.holdings.removeAll { $0.id == id }
+        data.deletedRecordIds.insert(id)
         if let acctId { syncInvestmentAccountBalance(accountId: acctId) }
-        persistIfNeeded()
+        touchWorkspace()
     }
 
     private func syncInvestmentAccountBalance(accountId: UUID) {
@@ -217,50 +272,57 @@ public final class DuetStore {
     // MARK: - Transactions & Reviews
 
     public func addTransaction(_ transaction: Transaction, applyRules: Bool = true, adjustAccountBalance: Bool = true) {
-        let finalTx = applyRules ? RulesEngine.apply(rules: data.rules, to: transaction) : transaction
+        var finalTx = applyRules ? RulesEngine.apply(rules: data.rules, to: transaction) : transaction
+        finalTx.updatedAt = Date()
         data.transactions.insert(finalTx, at: 0)
         data.transactions.sort { $0.date > $1.date }
 
         if adjustAccountBalance {
             applyBalanceDelta(for: finalTx, multiplier: 1)
         }
-        persistIfNeeded()
+        touchWorkspace()
     }
 
     public func updateTransaction(_ transaction: Transaction) {
         guard let idx = data.transactions.firstIndex(where: { $0.id == transaction.id }) else { return }
         let oldTx = data.transactions[idx]
+        var updated = transaction
+        updated.updatedAt = Date()
         applyBalanceDelta(for: oldTx, multiplier: -1)
-        data.transactions[idx] = transaction
-        applyBalanceDelta(for: transaction, multiplier: 1)
+        data.transactions[idx] = updated
+        applyBalanceDelta(for: updated, multiplier: 1)
         data.transactions.sort { $0.date > $1.date }
-        persistIfNeeded()
+        touchWorkspace()
     }
 
     public func deleteTransaction(id: UUID) {
         guard let idx = data.transactions.firstIndex(where: { $0.id == id }) else { return }
         let removed = data.transactions.remove(at: idx)
+        data.deletedRecordIds.insert(id)
         applyBalanceDelta(for: removed, multiplier: -1)
-        persistIfNeeded()
+        touchWorkspace()
     }
 
     public func markTransactionReviewed(id: UUID, reviewed: Bool = true) {
         guard let idx = data.transactions.firstIndex(where: { $0.id == id }) else { return }
         data.transactions[idx].isReviewed = reviewed
-        persistIfNeeded()
+        data.transactions[idx].updatedAt = Date()
+        touchWorkspace()
     }
 
     public func quickUpdateSplit(transactionId: UUID, mode: SplitMode) {
         guard let idx = data.transactions.firstIndex(where: { $0.id == transactionId }) else { return }
         data.transactions[idx].split.mode = mode
         data.transactions[idx].isReviewed = true
-        persistIfNeeded()
+        data.transactions[idx].updatedAt = Date()
+        touchWorkspace()
     }
 
     public func addReaction(transactionId: UUID, reaction: PartnerReaction) {
         guard let idx = data.transactions.firstIndex(where: { $0.id == transactionId }) else { return }
         data.transactions[idx].reactions.append(reaction)
-        persistIfNeeded()
+        data.transactions[idx].updatedAt = Date()
+        touchWorkspace()
     }
 
     private func applyBalanceDelta(for tx: Transaction, multiplier: Decimal) {
@@ -269,10 +331,8 @@ public final class DuetStore {
         let amt = CurrencyFormatter.roundCents(tx.amount) * multiplier
         switch tx.kind {
         case .expense:
-            // Expense increases credit card debt or reduces checking balance.
             data.accounts[acctIdx].balance += isLiability ? amt : -amt
         case .income:
-            // Income reduces liability or increases asset balance.
             data.accounts[acctIdx].balance += isLiability ? -amt : amt
         case .transfer:
             break
@@ -285,12 +345,13 @@ public final class DuetStore {
     public func recordSettlement(_ settlement: Settlement) {
         data.settlements.insert(settlement, at: 0)
         data.settlements.sort { $0.date > $1.date }
-        persistIfNeeded()
+        touchWorkspace()
     }
 
     public func deleteSettlement(id: UUID) {
         data.settlements.removeAll { $0.id == id }
-        persistIfNeeded()
+        data.deletedRecordIds.insert(id)
+        touchWorkspace()
     }
 
     // MARK: - Budgets & Categories
@@ -301,30 +362,31 @@ public final class DuetStore {
         } else {
             data.budgets.append(item)
         }
-        persistIfNeeded()
+        touchWorkspace()
     }
 
     public func addCategory(_ category: FinanceCategory) {
         data.categories.append(category)
-        persistIfNeeded()
+        touchWorkspace()
     }
 
     // MARK: - Recurring
 
     public func addRecurring(_ item: RecurringItem) {
         data.recurringItems.append(item)
-        persistIfNeeded()
+        touchWorkspace()
     }
 
     public func updateRecurring(_ item: RecurringItem) {
         guard let idx = data.recurringItems.firstIndex(where: { $0.id == item.id }) else { return }
         data.recurringItems[idx] = item
-        persistIfNeeded()
+        touchWorkspace()
     }
 
     public func deleteRecurring(id: UUID) {
         data.recurringItems.removeAll { $0.id == id }
-        persistIfNeeded()
+        data.deletedRecordIds.insert(id)
+        touchWorkspace()
     }
 
     @discardableResult
@@ -340,13 +402,13 @@ public final class DuetStore {
 
     public func addGoal(_ goal: FinancialGoal) {
         data.goals.append(goal)
-        persistIfNeeded()
+        touchWorkspace()
     }
 
     public func updateGoal(_ goal: FinancialGoal) {
         guard let idx = data.goals.firstIndex(where: { $0.id == goal.id }) else { return }
         data.goals[idx] = goal
-        persistIfNeeded()
+        touchWorkspace()
     }
 
     public func contributeToGoal(goalId: UUID, partner: PartnerRole, amount: Decimal, note: String = "") {
@@ -358,12 +420,13 @@ public final class DuetStore {
             GoalContribution(partner: partner, amount: rounded, note: note),
             at: 0
         )
-        persistIfNeeded()
+        touchWorkspace()
     }
 
     public func deleteGoal(id: UUID) {
         data.goals.removeAll { $0.id == id }
-        persistIfNeeded()
+        data.deletedRecordIds.insert(id)
+        touchWorkspace()
     }
 
     // MARK: - Rules
@@ -374,21 +437,66 @@ public final class DuetStore {
             let result = RulesEngine.applyToExisting(rules: [rule], transactions: data.transactions)
             data.transactions = result.updated
         }
-        persistIfNeeded()
+        touchWorkspace()
     }
 
     public func updateRule(_ rule: TransactionRule) {
         guard let idx = data.rules.firstIndex(where: { $0.id == rule.id }) else { return }
         data.rules[idx] = rule
-        persistIfNeeded()
+        touchWorkspace()
     }
 
     public func deleteRule(id: UUID) {
         data.rules.removeAll { $0.id == id }
-        persistIfNeeded()
+        data.deletedRecordIds.insert(id)
+        touchWorkspace()
     }
 
-    // MARK: - CSV & Bank Sync Ingestion
+    // MARK: - Apple Pay, CSV & Bank Sync Ingestion (with Fidelity CMA & CC Payment Cleaning)
+
+    /// Captures a single Apple Pay tap (or external charge) straight into the Swipe-to-Sort inbox.
+    @discardableResult
+    public func ingestApplePayTap(
+        amount: Decimal,
+        merchant: String,
+        cardName: String? = nil,
+        date: Date = Date(),
+        paidBy: PartnerRole? = nil
+    ) -> IngestionDecision {
+        let partner = paidBy ?? data.profile.activeUserRole
+        let matchedAccount = TransactionIngestionEngine.matchAccount(
+            cardHint: cardName,
+            paidBy: partner,
+            accounts: data.accounts
+        )
+        let accountId = matchedAccount?.id ?? data.accounts.first?.id ?? UUID()
+        let note = cardName.map { "Apple Pay (\($0))" } ?? "Apple Pay"
+
+        let decision = TransactionIngestionEngine.evaluateIncoming(
+            date: date,
+            merchant: merchant,
+            amount: amount,
+            kind: .expense,
+            accountId: accountId,
+            paidBy: partner,
+            explicitSplit: .personal,
+            notes: note,
+            existingTransactions: data.transactions,
+            categories: data.categories,
+            rules: data.rules
+        )
+
+        if case .accepted(let cleanTx) = decision {
+            // Keep Apple Pay taps unsorted (isReviewed = false) for the Tinder swipe deck unless auto-transfer!
+            var inboxTx = cleanTx
+            if inboxTx.kind == .expense {
+                inboxTx.isReviewed = false
+            }
+            addTransaction(inboxTx, applyRules: false, adjustAccountBalance: true)
+            return .accepted(inboxTx)
+        }
+        return decision
+    }
 
     @discardableResult
     public func importCSVRows(
@@ -396,50 +504,90 @@ public final class DuetStore {
         accountId: UUID,
         paidBy: PartnerRole,
         defaultSplitMode: SplitMode
-    ) -> Int {
-        var imported = 0
+    ) -> IngestionBatchReport {
+        var report = IngestionBatchReport()
         for row in rows {
-            let matchedCategory = matchCategory(named: row.rawCategory, kind: row.kind)
-            let splitMode = row.kind == .expense ? (row.rawSplitMode ?? defaultSplitMode) : .personal
-            let tx = Transaction(
+            let explicitCategory = row.rawCategory.flatMap { matchCategory(named: $0, kind: row.kind)?.id }
+            let splitConfig = SplitConfiguration(mode: row.kind == .expense ? (row.rawSplitMode ?? defaultSplitMode) : .personal)
+
+            let decision = TransactionIngestionEngine.evaluateIncoming(
                 date: row.date,
                 merchant: row.merchant,
                 amount: row.amount,
                 kind: row.kind,
-                categoryId: matchedCategory.id,
                 accountId: accountId,
                 paidBy: paidBy,
-                split: SplitConfiguration(mode: splitMode),
-                isReviewed: false,
-                notes: row.notes
+                explicitCategoryId: explicitCategory,
+                explicitSplit: splitConfig,
+                notes: row.notes,
+                existingTransactions: data.transactions,
+                categories: data.categories,
+                rules: data.rules
             )
-            addTransaction(tx, applyRules: true, adjustAccountBalance: false)
-            imported += 1
+
+            switch decision {
+            case .ignoredNoise:
+                report.ignoredNoiseCount += 1
+            case .mergedDuplicate:
+                report.deduplicatedCount += 1
+            case .accepted(let tx):
+                if tx.kind == .transfer && row.kind != .transfer {
+                    report.autoTransferCount += 1
+                }
+                addTransaction(tx, applyRules: false, adjustAccountBalance: false)
+                report.addedCount += 1
+            }
         }
-        return imported
+        return report
     }
 
-    public func ingestBankSyncResult(_ result: BankSyncResult) {
+    @discardableResult
+    public func ingestBankSyncResult(_ result: BankSyncResult) -> IngestionBatchReport {
         for account in result.importedAccounts {
             if !data.accounts.contains(where: { $0.externalProviderId == account.externalProviderId && $0.externalProviderId != nil }) {
                 data.accounts.append(account)
             }
         }
+        var report = IngestionBatchReport()
         for tx in result.importedTransactions {
-            addTransaction(tx, applyRules: true, adjustAccountBalance: false)
+            let decision = TransactionIngestionEngine.evaluateIncoming(
+                date: tx.date,
+                merchant: tx.merchant,
+                amount: tx.amount,
+                kind: tx.kind,
+                accountId: tx.accountId,
+                paidBy: tx.paidBy,
+                explicitCategoryId: tx.categoryId,
+                explicitSplit: tx.split,
+                notes: tx.notes,
+                existingTransactions: data.transactions,
+                categories: data.categories,
+                rules: data.rules
+            )
+            switch decision {
+            case .ignoredNoise:
+                report.ignoredNoiseCount += 1
+            case .mergedDuplicate:
+                report.deduplicatedCount += 1
+            case .accepted(let cleanTx):
+                if cleanTx.kind == .transfer && tx.kind != .transfer {
+                    report.autoTransferCount += 1
+                }
+                addTransaction(cleanTx, applyRules: false, adjustAccountBalance: false)
+                report.addedCount += 1
+            }
         }
-        persistIfNeeded()
+        touchWorkspace()
+        return report
     }
 
-    private func matchCategory(named raw: String?, kind: TransactionKind) -> FinanceCategory {
+    private func matchCategory(named raw: String?, kind: TransactionKind) -> FinanceCategory? {
         if kind == .income {
             return data.categories.first(where: { $0.id == DefaultCategories.paycheckId })
                 ?? data.categories.first(where: { $0.isIncome })
-                ?? DefaultCategories.all[12]
         }
         if kind == .transfer {
             return data.categories.first(where: { $0.id == DefaultCategories.transferId })
-                ?? DefaultCategories.all[14]
         }
         if let raw, !raw.isEmpty {
             let lower = raw.lowercased()
@@ -447,6 +595,6 @@ public final class DuetStore {
                 return exact
             }
         }
-        return data.categories.first(where: { $0.id == DefaultCategories.diningId }) ?? DefaultCategories.all[3]
+        return nil
     }
 }

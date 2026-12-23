@@ -26,7 +26,7 @@ struct CSVImportExportView: View {
                     VStack(alignment: .leading, spacing: 10) {
                         SectionLabel("Import CSV Statement")
 
-                        Text("Paste CSV rows from your bank, Monarch, or Mint. Supports Date, Merchant, Amount, Type, Category, Split, and Notes columns.")
+                        Text("Paste CSV rows from Chase, Amex, Bilt, Capital One, BoA, or Fidelity CMA. Automatically filters SPAXX core sweeps, marks credit card payments as transfers, and skips duplicates.")
                             .font(.caption)
                             .foregroundStyle(DuetTheme.textSecondary)
 
