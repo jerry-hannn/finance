@@ -8,7 +8,7 @@ struct ReviewQueueView: View {
 
     @State private var dragOffset: CGSize = .zero
 
-    private var queue: [Transaction] {
+    private var queue: [DuetCore.Transaction] {
         model.unreviewedTransactions
     }
 
@@ -117,7 +117,7 @@ struct ReviewQueueView: View {
         }
     }
 
-    private func reviewCard(for tx: Transaction) -> some View {
+    private func reviewCard(for tx: DuetCore.Transaction) -> some View {
         let cat = model.category(for: tx.categoryId)
         let payer = model.profile.partner(for: tx.paidBy)
         let split = model.computedSplit(for: tx)
@@ -204,14 +204,14 @@ struct ReviewQueueView: View {
         }
     }
 
-    private func approve(_ tx: Transaction) {
+    private func approve(_ tx: DuetCore.Transaction) {
         withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
             model.markReviewed(id: tx.id, reviewed: true)
         }
         DuetHaptics.success()
     }
 
-    private func quickSplit(_ tx: Transaction, mode: SplitMode) {
+    private func quickSplit(_ tx: DuetCore.Transaction, mode: SplitMode) {
         withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
             model.quickUpdateSplit(transactionId: tx.id, mode: mode)
         }

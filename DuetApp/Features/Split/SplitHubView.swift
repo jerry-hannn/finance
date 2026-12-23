@@ -12,7 +12,7 @@ struct SplitHubView: View {
 
     @State private var showSettleSheet = false
     @State private var showQuickReceiptSplit = false
-    @State private var selectedTransaction: Transaction?
+    @State private var selectedTransaction: DuetCore.Transaction?
     @State private var filterMode: SplitFeedFilter = .unsettled
 
     enum SplitFeedFilter: String, CaseIterable, Identifiable {
@@ -23,7 +23,7 @@ struct SplitHubView: View {
         var id: String { rawValue }
     }
 
-    private var sharedTransactions: [Transaction] {
+    private var sharedTransactions: [DuetCore.Transaction] {
         model.data.transactions.filter { tx in
             guard tx.kind == .expense else { return false }
             switch filterMode {

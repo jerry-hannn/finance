@@ -11,7 +11,7 @@ struct TransactionsView: View {
     @State private var selectedFilter: ActivityFilter = .all
     @State private var showReviewQueue = false
     @State private var showRules = false
-    @State private var selectedTransaction: Transaction?
+    @State private var selectedTransaction: DuetCore.Transaction?
 
     enum ActivityFilter: String, CaseIterable, Identifiable {
         case all = "All"
@@ -22,7 +22,7 @@ struct TransactionsView: View {
         var id: String { rawValue }
     }
 
-    private var filteredTransactions: [Transaction] {
+    private var filteredTransactions: [DuetCore.Transaction] {
         model.data.transactions.filter { tx in
             // Lens filter: hide pure solo transactions of the other partner
             if model.activeLens == .partnerA && tx.kind == .expense {
@@ -61,7 +61,7 @@ struct TransactionsView: View {
         }
     }
 
-    private var groupedByDay: [(Date, [Transaction])] {
+    private var groupedByDay: [(Date, [DuetCore.Transaction])] {
         let cal = Calendar.current
         let grouped = Dictionary(grouping: filteredTransactions) { cal.startOfDay(for: $0.date) }
         return grouped.sorted { $0.key > $1.key }
@@ -228,7 +228,7 @@ struct TransactionsView: View {
         }
     }
 
-    private func transactionRow(_ tx: Transaction) -> some View {
+    private func transactionRow(_ tx: DuetCore.Transaction) -> some View {
         let cat = model.category(for: tx.categoryId)
         let payer = model.profile.partner(for: tx.paidBy)
         let displayedAmount = model.effectiveAmount(for: tx)

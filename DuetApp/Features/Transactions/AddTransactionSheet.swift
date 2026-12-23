@@ -57,7 +57,7 @@ struct AddTransactionSheet: View {
     }
 
     private var liveComputedSplit: ComputedSplit {
-        let draft = Transaction(
+        let draft = DuetCore.Transaction(
             date: date,
             merchant: merchant.isEmpty ? "Expense" : merchant,
             amount: parsedAmount,
@@ -405,7 +405,7 @@ struct AddTransactionSheet: View {
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
 
-        let tx = Transaction(
+        let tx = DuetCore.Transaction(
             date: date,
             merchant: trimmedMerchant,
             amount: parsedAmount,

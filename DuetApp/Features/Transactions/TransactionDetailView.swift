@@ -7,13 +7,13 @@ struct TransactionDetailView: View {
     @Environment(DuetAppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
 
-    @State private var tx: Transaction
+    @State private var tx: DuetCore.Transaction
     @State private var reactionComment = ""
     @State private var showReceiptEditor = false
 
     private let quickEmojis = ["❤️", "🔥", "😂", "👀", "🙌", "🍜"]
 
-    init(transaction: Transaction) {
+    init(transaction: DuetCore.Transaction) {
         _tx = State(initialValue: transaction)
     }
 

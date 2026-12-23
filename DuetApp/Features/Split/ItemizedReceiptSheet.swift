@@ -26,7 +26,7 @@ struct ItemizedReceiptSheet: View {
     }
 
     private var previewSplit: ComputedSplit {
-        let dummy = Transaction(
+        let dummy = DuetCore.Transaction(
             merchant: "Receipt",
             amount: grandTotal,
             kind: .expense,

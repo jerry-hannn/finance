@@ -15,7 +15,7 @@ struct AccountDetailView: View {
         model.account(for: accountId)
     }
 
-    private var accountTransactions: [Transaction] {
+    private var accountTransactions: [DuetCore.Transaction] {
         model.data.transactions.filter { $0.accountId == accountId }
     }
 
