@@ -15,7 +15,7 @@ struct DashboardView: View {
     var body: some View {
         NavigationStack {
             ScrollView(showsIndicators: false) {
-                VStack(spacing: 16) {
+                VStack(spacing: 14) {
                     headerSection
 
                     LensSwitcherPill(
@@ -26,25 +26,22 @@ struct DashboardView: View {
                         profile: model.profile
                     )
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.bottom, 2)
 
-                    settleUpBannerCard
-
-                    if !model.unreviewedTransactions.isEmpty {
-                        reviewQueueBanner
-                    }
+                    statusStripCard
 
                     spendingPaceCard
 
-                    netWorthPulseCard
+                    netWorthCard
 
-                    vibeAndMoneyDateCard
+                    monthlyReviewCard
 
                     upcomingPreviewCard
 
                     goalsPreviewCard
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
+                .padding(.horizontal, 18)
+                .padding(.top, 10)
                 .padding(.bottom, 32)
             }
             .background(DuetTheme.canvas.ignoresSafeArea())
@@ -60,38 +57,33 @@ struct DashboardView: View {
         }
     }
 
-    // MARK: - Header
+    // MARK: - Editorial Header
 
     private var headerSection: some View {
         HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text("duet")
-                        .font(.system(size: 28, weight: .black, design: .rounded))
-                        .foregroundStyle(DuetTheme.duetGradient)
-                    Text("•")
-                        .foregroundStyle(DuetTheme.textMuted)
-                    Text(model.profile.householdName)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(DuetTheme.textSecondary)
-                }
+                Text(model.profile.householdName)
+                    .font(.system(size: 24, weight: .bold))
+                    .tracking(-0.4)
+                    .foregroundStyle(DuetTheme.textPrimary)
                 Text(model.selectedMonth.displayTitle)
-                    .font(.caption)
+                    .font(.footnote)
                     .foregroundStyle(DuetTheme.textMuted)
             }
 
             Spacer()
 
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 Button {
                     DuetHaptics.tap()
                     onOpenSettings()
                 } label: {
                     Image(systemName: "slider.horizontal.3")
-                        .font(.subheadline.weight(.semibold))
+                        .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(DuetTheme.textPrimary)
-                        .frame(width: 38, height: 38)
-                        .background(Circle().fill(DuetTheme.surfaceElevated))
+                        .frame(width: 36, height: 36)
+                        .background(Circle().fill(DuetTheme.surface))
+                        .overlay(Circle().strokeBorder(DuetTheme.borderSubtle, lineWidth: 0.75))
                 }
 
                 Button {
@@ -99,99 +91,113 @@ struct DashboardView: View {
                     onOpenAddExpense()
                 } label: {
                     Image(systemName: "plus")
-                        .font(.subheadline.weight(.bold))
+                        .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(DuetTheme.canvas)
-                        .frame(width: 38, height: 38)
-                        .background(Circle().fill(DuetTheme.mint))
+                        .frame(width: 36, height: 36)
+                        .background(Circle().fill(Color.white))
                 }
             }
         }
     }
 
-    // MARK: - Live Settle-Up Banner
+    // MARK: - Compact Status Card (Settle-Up + Review Inbox unified)
 
-    private var settleUpBannerCard: some View {
+    private var statusStripCard: some View {
         let summary = model.balanceSummary
-        return HStack(spacing: 14) {
-            ZStack {
-                Circle()
-                    .fill(summary.isAllSquare ? DuetTheme.mint.opacity(0.18) : DuetTheme.lilac.opacity(0.18))
-                    .frame(width: 44, height: 44)
-                Text(summary.isAllSquare ? "✨" : "💸")
-                    .font(.title3)
-            }
+        let unreviewed = model.unreviewedTransactions.count
 
-            VStack(alignment: .leading, spacing: 3) {
-                if summary.isAllSquare {
-                    Text("You two are all square")
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(DuetTheme.textPrimary)
-                    Text("Zero balance owed • \(summary.treatCountPartnerA + summary.treatCountPartnerB) treats logged")
-                        .font(.caption)
-                        .foregroundStyle(DuetTheme.textSecondary)
-                } else if let debtor = summary.debtor, let creditor = summary.creditor {
-                    let debtorName = model.profile.partner(for: debtor).name
-                    let creditorName = model.profile.partner(for: creditor).name
-                    Text("\(debtorName) owes \(creditorName) \(model.formatCurrency(summary.amountOwed))")
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(DuetTheme.textPrimary)
-                    Text("\(summary.unsettledTransactionCount) shared expenses • Tap to settle")
-                        .font(.caption)
-                        .foregroundStyle(DuetTheme.textSecondary)
-                }
-            }
-
-            Spacer()
-
-            Button {
-                DuetHaptics.tap()
-                if summary.isAllSquare {
-                    onJumpToTab(.split)
-                } else {
-                    showSettleUp = true
-                }
-            } label: {
-                Text(summary.isAllSquare ? "Split" : "Settle")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(DuetTheme.canvas)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .background(Capsule().fill(summary.isAllSquare ? DuetTheme.mint : DuetTheme.lilac))
-            }
-        }
-        .duetCard(glow: summary.isAllSquare ? DuetTheme.mint : DuetTheme.lilac, padding: 14)
-        .onTapGesture { onJumpToTab(.split) }
-    }
-
-    // MARK: - Copilot-Style Review Inbox Banner
-
-    private var reviewQueueBanner: some View {
-        Button {
-            DuetHaptics.medium()
-            showReviewQueue = true
-        } label: {
+        return VStack(spacing: 0) {
+            // Settle-up row
             HStack(spacing: 12) {
-                Text("⚡️")
-                    .font(.title3)
+                SymbolBadge(
+                    systemName: summary.isAllSquare ? "checkmark" : "arrow.left.arrow.right",
+                    tint: summary.isAllSquare ? DuetTheme.mint : DuetTheme.lilac,
+                    size: 36
+                )
+
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("\(model.unreviewedTransactions.count) expenses waiting for review")
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(DuetTheme.textPrimary)
-                    Text("Swipe to confirm categories & splits in 10 seconds")
-                        .font(.caption)
-                        .foregroundStyle(DuetTheme.textSecondary)
+                    if summary.isAllSquare {
+                        Text("All settled")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(DuetTheme.textPrimary)
+                        Text("No open balance between you")
+                            .font(.caption)
+                            .foregroundStyle(DuetTheme.textSecondary)
+                    } else if let debtor = summary.debtor, let creditor = summary.creditor {
+                        let debtorName = model.profile.partner(for: debtor).name
+                        let creditorName = model.profile.partner(for: creditor).name
+                        Text("\(debtorName) owes \(creditorName) \(model.formatCurrency(summary.amountOwed))")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(DuetTheme.textPrimary)
+                        Text("\(summary.unsettledTransactionCount) shared expenses")
+                            .font(.caption)
+                            .foregroundStyle(DuetTheme.textSecondary)
+                    }
                 }
+
                 Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(DuetTheme.amber)
+
+                Button {
+                    DuetHaptics.tap()
+                    if summary.isAllSquare {
+                        onJumpToTab(.split)
+                    } else {
+                        showSettleUp = true
+                    }
+                } label: {
+                    Text(summary.isAllSquare ? "Details" : "Settle")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(summary.isAllSquare ? DuetTheme.textPrimary : DuetTheme.canvas)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(Capsule().fill(summary.isAllSquare ? DuetTheme.surfaceElevated : Color.white))
+                }
             }
-            .duetCard(glow: DuetTheme.amber, padding: 14)
+            .padding(14)
+            .contentShape(Rectangle())
+            .onTapGesture { onJumpToTab(.split) }
+
+            if unreviewed > 0 {
+                Divider().overlay(DuetTheme.separator).padding(.horizontal, 14)
+
+                Button {
+                    DuetHaptics.medium()
+                    showReviewQueue = true
+                } label: {
+                    HStack(spacing: 12) {
+                        SymbolBadge(systemName: "tray.full", tint: DuetTheme.amber, size: 36)
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("\(unreviewed) expense\(unreviewed == 1 ? "" : "s") to review")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(DuetTheme.textPrimary)
+                            Text("Confirm categories and splits")
+                                .font(.caption)
+                                .foregroundStyle(DuetTheme.textSecondary)
+                        }
+
+                        Spacer()
+
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(DuetTheme.textMuted)
+                    }
+                    .padding(14)
+                }
+                .buttonStyle(.plain)
+            }
         }
-        .buttonStyle(.plain)
+        .background(
+            RoundedRectangle(cornerRadius: DuetTheme.cardRadius, style: .continuous)
+                .fill(DuetTheme.surface)
+                .overlay(
+                    RoundedRectangle(cornerRadius: DuetTheme.cardRadius, style: .continuous)
+                        .strokeBorder(DuetTheme.borderSubtle, lineWidth: 0.75)
+                )
+        )
     }
 
-    // MARK: - Copilot-Style Spending Pace Card
+    // MARK: - Spending Pace Card
 
     private var spendingPaceCard: some View {
         let overview = model.budgetOverview
@@ -201,33 +207,31 @@ struct DashboardView: View {
         return VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("SPENDING PACE")
-                        .font(.caption2.weight(.bold))
-                        .tracking(1.1)
-                        .foregroundStyle(DuetTheme.textMuted)
+                    SectionLabel("Spending Pace")
 
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text(model.formatWhole(overview.totalSpent))
-                            .font(.system(size: 32, weight: .bold, design: .rounded))
+                            .font(.system(size: 30, weight: .semibold))
+                            .tracking(-0.6)
                             .monospacedDigit()
                             .foregroundStyle(DuetTheme.textPrimary)
                         Text("of \(model.formatWhole(overview.totalEffectiveBudget))")
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(DuetTheme.textSecondary)
+                            .font(.subheadline)
+                            .foregroundStyle(DuetTheme.textMuted)
                     }
                 }
 
                 Spacer()
 
                 Text(isUnderPace
-                     ? "\(model.formatWhole(abs(delta))) under pace"
-                     : "\(model.formatWhole(delta)) over pace")
-                    .font(.caption.weight(.bold))
+                     ? "\(model.formatWhole(abs(delta))) under"
+                     : "\(model.formatWhole(delta)) over")
+                    .font(.caption.weight(.semibold))
                     .foregroundStyle(isUnderPace ? DuetTheme.mint : DuetTheme.coral)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
                     .background(
-                        Capsule().fill((isUnderPace ? DuetTheme.mint : DuetTheme.coral).opacity(0.15))
+                        Capsule().fill((isUnderPace ? DuetTheme.mint : DuetTheme.coral).opacity(0.12))
                     )
             }
 
@@ -238,46 +242,50 @@ struct DashboardView: View {
             )
 
             HStack(spacing: 14) {
-                legendDot(color: DuetTheme.mint, label: "Actual")
-                legendDot(color: DuetTheme.cyan, label: "Ideal Pace")
-                legendDot(color: Color.white.opacity(0.3), label: "Last Month")
+                legendItem(color: DuetTheme.mint, label: "Actual")
+                legendItem(color: Color.white.opacity(0.35), label: "Ideal")
+                legendItem(color: Color.white.opacity(0.18), label: "Last month")
                 Spacer()
-                Button("Budgets →") {
+                Button {
                     onJumpToTab(.plan)
+                } label: {
+                    HStack(spacing: 3) {
+                        Text("Budgets")
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 10, weight: .semibold))
+                    }
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(DuetTheme.textSecondary)
                 }
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(DuetTheme.mint)
             }
         }
         .duetCard()
     }
 
-    private func legendDot(color: Color, label: String) -> some View {
+    private func legendItem(color: Color, label: String) -> some View {
         HStack(spacing: 5) {
-            Circle().fill(color).frame(width: 7, height: 7)
+            Circle().fill(color).frame(width: 6, height: 6)
             Text(label)
                 .font(.caption2)
                 .foregroundStyle(DuetTheme.textMuted)
         }
     }
 
-    // MARK: - Net Worth Pulse Card
+    // MARK: - Net Worth Card
 
-    private var netWorthPulseCard: some View {
+    private var netWorthCard: some View {
         let nw = model.netWorthSnapshot
         let timeline = model.netWorthTimeline
         let firstVal = timeline.first?.netWorth ?? nw.netWorth
         let change = nw.netWorth - firstVal
 
-        return VStack(alignment: .leading, spacing: 12) {
+        return VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("NET WORTH (\(model.activeLens.displayName(for: model.profile).uppercased()))")
-                        .font(.caption2.weight(.bold))
-                        .tracking(1.1)
-                        .foregroundStyle(DuetTheme.textMuted)
+                    SectionLabel("Net Worth · \(model.activeLens.displayName(for: model.profile))")
                     Text(model.formatWhole(nw.netWorth))
-                        .font(.system(size: 30, weight: .bold, design: .rounded))
+                        .font(.system(size: 30, weight: .semibold))
+                        .tracking(-0.6)
                         .monospacedDigit()
                         .foregroundStyle(DuetTheme.textPrimary)
                 }
@@ -286,9 +294,10 @@ struct DashboardView: View {
 
                 VStack(alignment: .trailing, spacing: 2) {
                     Text(model.formatWhole(change, showSign: true))
-                        .font(.subheadline.weight(.bold))
+                        .font(.subheadline.weight(.semibold))
+                        .monospacedDigit()
                         .foregroundStyle(change >= 0 ? DuetTheme.mint : DuetTheme.coral)
-                    Text("6M trend")
+                    Text("6 months")
                         .font(.caption2)
                         .foregroundStyle(DuetTheme.textMuted)
                 }
@@ -301,7 +310,7 @@ struct DashboardView: View {
                 )
                 .foregroundStyle(
                     LinearGradient(
-                        colors: [DuetTheme.cyan.opacity(0.28), .clear],
+                        colors: [Color.white.opacity(0.14), .clear],
                         startPoint: .top,
                         endPoint: .bottom
                     )
@@ -310,65 +319,63 @@ struct DashboardView: View {
                     x: .value("Month", point.date),
                     y: .value("Net Worth", NSDecimalNumber(decimal: point.netWorth).doubleValue)
                 )
-                .foregroundStyle(DuetTheme.partnerGradient)
-                .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                .foregroundStyle(Color.white.opacity(0.9))
+                .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round))
             }
             .chartXAxis(.hidden)
             .chartYAxis(.hidden)
-            .frame(height: 70)
+            .frame(height: 64)
 
-            HStack(spacing: 12) {
-                miniStatPill(label: "Assets", value: model.formatWhole(nw.totalAssets), color: DuetTheme.mint)
-                miniStatPill(label: "Debt", value: model.formatWhole(nw.totalLiabilities), color: DuetTheme.coral)
-                miniStatPill(label: "Invested", value: model.formatWhole(nw.totalInvestments), color: DuetTheme.lilac)
+            HStack(spacing: 0) {
+                metricColumn(label: "Assets", value: model.formatWhole(nw.totalAssets), color: DuetTheme.textPrimary)
+                Divider().frame(height: 26).overlay(DuetTheme.separator)
+                metricColumn(label: "Debt", value: model.formatWhole(nw.totalLiabilities), color: DuetTheme.coral)
+                Divider().frame(height: 26).overlay(DuetTheme.separator)
+                metricColumn(label: "Invested", value: model.formatWhole(nw.totalInvestments), color: DuetTheme.textPrimary)
             }
+            .padding(.top, 2)
         }
         .duetCard()
         .onTapGesture { onJumpToTab(.accounts) }
     }
 
-    private func miniStatPill(label: String, value: String, color: Color) -> some View {
+    private func metricColumn(label: String, value: String, color: Color) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(label)
                 .font(.caption2)
                 .foregroundStyle(DuetTheme.textMuted)
             Text(value)
-                .font(.caption.weight(.bold))
+                .font(.subheadline.weight(.semibold))
                 .monospacedDigit()
                 .foregroundStyle(color)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(DuetTheme.surfaceElevated))
+        .padding(.horizontal, 8)
     }
 
-    // MARK: - Couple Vibe Score & Money Date Card
+    // MARK: - Monthly Review (Money Date) Card
 
-    private var vibeAndMoneyDateCard: some View {
+    private var monthlyReviewCard: some View {
         let report = model.moneyDateReport
         return VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 16) {
+            HStack(spacing: 14) {
                 ZStack {
                     ProgressRingView(
                         progress: Double(report.vibeScore) / 100.0,
                         color: DuetTheme.mint,
-                        lineWidth: 7,
-                        size: 66
+                        lineWidth: 5,
+                        size: 54
                     )
-                    VStack(spacing: 0) {
-                        Text("\(report.vibeScore)")
-                            .font(.system(size: 20, weight: .black, design: .rounded))
-                            .foregroundStyle(DuetTheme.textPrimary)
-                        Text("VIBE")
-                            .font(.system(size: 8, weight: .bold))
-                            .foregroundStyle(DuetTheme.mint)
-                    }
+                    Text("\(report.vibeScore)")
+                        .font(.system(size: 16, weight: .bold))
+                        .monospacedDigit()
+                        .foregroundStyle(DuetTheme.textPrimary)
                 }
 
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 3) {
+                    SectionLabel("Monthly Money Date")
                     Text(report.vibeTitle)
-                        .font(.headline.weight(.bold))
+                        .font(.headline.weight(.semibold))
                         .foregroundStyle(DuetTheme.textPrimary)
                     Text(report.vibeSubtitle)
                         .font(.caption)
@@ -377,49 +384,24 @@ struct DashboardView: View {
                 }
             }
 
-            if let topInsight = report.insights.first {
-                HStack(spacing: 10) {
-                    Text(topInsight.emoji)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(topInsight.title)
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(DuetTheme.textPrimary)
-                        Text(topInsight.detail)
-                            .font(.caption2)
-                            .foregroundStyle(DuetTheme.textSecondary)
-                    }
-                    Spacer()
-                }
-                .padding(10)
-                .background(RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.06)))
-            }
-
             Button {
                 DuetHaptics.medium()
                 onOpenMoneyDate()
             } label: {
                 HStack {
-                    Text("✨ Start Monthly Money Date")
-                        .font(.subheadline.weight(.bold))
+                    Text("Open \(report.month.shortTitle) Recap")
+                        .font(.subheadline.weight(.semibold))
                     Spacer()
-                    Image(systemName: "arrow.up.right.circle.fill")
-                        .font(.title3)
+                    Image(systemName: "arrow.up.right")
+                        .font(.caption.weight(.semibold))
                 }
                 .foregroundStyle(DuetTheme.canvas)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(DuetTheme.duetGradient))
+                .padding(.horizontal, 14)
+                .padding(.vertical, 11)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white))
             }
         }
-        .padding(18)
-        .background(
-            RoundedRectangle(cornerRadius: DuetTheme.cardRadius, style: .continuous)
-                .fill(DuetTheme.moneyDateGradient)
-                .overlay(
-                    RoundedRectangle(cornerRadius: DuetTheme.cardRadius, style: .continuous)
-                        .strokeBorder(DuetTheme.lilac.opacity(0.35), lineWidth: 1)
-                )
-        )
+        .duetCard()
     }
 
     // MARK: - Upcoming Bills Preview
@@ -428,42 +410,39 @@ struct DashboardView: View {
         let upcoming = Array(model.recurringSummary.upcomingWithin30Days.prefix(3))
         return VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("UPCOMING BILLS")
-                    .font(.caption2.weight(.bold))
-                    .tracking(1.1)
-                    .foregroundStyle(DuetTheme.textMuted)
+                SectionLabel("Upcoming Bills")
                 Spacer()
-                Button("See all →") { onJumpToTab(.plan) }
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(DuetTheme.mint)
+                Button("See all") { onJumpToTab(.plan) }
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(DuetTheme.textSecondary)
             }
 
             if upcoming.isEmpty {
-                Text("No upcoming bills in the next 30 days 🎉")
+                Text("No upcoming bills in the next 30 days.")
                     .font(.caption)
                     .foregroundStyle(DuetTheme.textSecondary)
             } else {
-                ForEach(upcoming) { item in
+                ForEach(Array(upcoming.enumerated()), id: \.element.id) { idx, item in
+                    if idx > 0 {
+                        Divider().overlay(DuetTheme.separator)
+                    }
                     HStack(spacing: 12) {
-                        Text(item.emoji)
-                            .font(.title3)
-                            .frame(width: 34, height: 34)
-                            .background(Circle().fill(DuetTheme.surfaceElevated))
+                        SymbolBadge(systemName: item.iconName, tint: DuetTheme.textSecondary, size: 34)
 
                         VStack(alignment: .leading, spacing: 2) {
                             Text(item.name)
-                                .font(.subheadline.weight(.semibold))
+                                .font(.subheadline.weight(.medium))
                                 .foregroundStyle(DuetTheme.textPrimary)
                             Text("Due \(item.nextDueDate.formatted(.dateTime.month(.abbreviated).day()))")
                                 .font(.caption2)
-                                .foregroundStyle(DuetTheme.textSecondary)
+                                .foregroundStyle(DuetTheme.textMuted)
                         }
 
                         Spacer()
 
                         VStack(alignment: .trailing, spacing: 3) {
                             Text(model.formatCurrency(item.amount))
-                                .font(.subheadline.weight(.bold))
+                                .font(.subheadline.weight(.semibold))
                                 .monospacedDigit()
                                 .foregroundStyle(DuetTheme.textPrimary)
                             SplitModeBadge(mode: item.split.mode)
@@ -478,33 +457,36 @@ struct DashboardView: View {
     // MARK: - Shared Goals Preview
 
     private var goalsPreviewCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let previewGoals = Array(model.data.goals.prefix(2))
+        return VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("SHARED GOALS")
-                    .font(.caption2.weight(.bold))
-                    .tracking(1.1)
-                    .foregroundStyle(DuetTheme.textMuted)
+                SectionLabel("Shared Goals")
                 Spacer()
-                Button("Manage →") { onJumpToTab(.plan) }
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(DuetTheme.mint)
+                Button("Manage") { onJumpToTab(.plan) }
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(DuetTheme.textSecondary)
             }
 
-            ForEach(model.data.goals.prefix(2)) { goal in
+            ForEach(Array(previewGoals.enumerated()), id: \.element.id) { idx, goal in
+                if idx > 0 {
+                    Divider().overlay(DuetTheme.separator)
+                }
                 HStack(spacing: 12) {
                     ZStack {
                         ProgressRingView(
                             progress: goal.progressRatio,
                             color: Color(hex: goal.colorHex),
-                            lineWidth: 5,
-                            size: 46
+                            lineWidth: 4,
+                            size: 40
                         )
-                        Text(goal.emoji).font(.body)
+                        Image(systemName: goal.iconName)
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(Color(hex: goal.colorHex))
                     }
 
-                    VStack(alignment: .leading, spacing: 3) {
+                    VStack(alignment: .leading, spacing: 2) {
                         Text(goal.name)
-                            .font(.subheadline.weight(.bold))
+                            .font(.subheadline.weight(.semibold))
                             .foregroundStyle(DuetTheme.textPrimary)
                         Text("\(model.formatWhole(goal.currentAmount)) of \(model.formatWhole(goal.targetAmount))")
                             .font(.caption)
@@ -514,9 +496,9 @@ struct DashboardView: View {
                     Spacer()
 
                     Text("\(Int(goal.progressRatio * 100))%")
-                        .font(.subheadline.weight(.bold))
+                        .font(.subheadline.weight(.semibold))
                         .monospacedDigit()
-                        .foregroundStyle(Color(hex: goal.colorHex))
+                        .foregroundStyle(DuetTheme.textSecondary)
                 }
             }
         }

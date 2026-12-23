@@ -15,7 +15,7 @@ public struct DuetWorkspaceData: Codable, Equatable, Sendable {
     public var rules: [TransactionRule]
 
     public init(
-        schemaVersion: Int = 1,
+        schemaVersion: Int = 2,
         profile: CoupleProfile = CoupleProfile(),
         accounts: [Account] = [],
         holdings: [InvestmentHolding] = [],
@@ -52,7 +52,7 @@ public final class DuetRepository: Sendable {
     public static func defaultDocumentsURL() -> URL {
         let base = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSTemporaryDirectory())
-        return base.appendingPathComponent("duet_workspace_v1.json")
+        return base.appendingPathComponent("duet_workspace_v2.json")
     }
 
     public func save(_ data: DuetWorkspaceData) throws {

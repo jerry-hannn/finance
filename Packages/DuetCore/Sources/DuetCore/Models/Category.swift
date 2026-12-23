@@ -2,21 +2,21 @@ import Foundation
 
 /// High-level budget groups inspired by Monarch Money's flexible budgeting structure.
 public enum CategoryGroup: String, Codable, Hashable, CaseIterable, Sendable, Identifiable {
-    case essentials = "Fixed & Essentials"
-    case lifestyle = "Food & Fun"
-    case personal = "Self & Wellness"
+    case essentials = "Essentials"
+    case lifestyle = "Food & Dining"
+    case personal = "Personal & Health"
     case travel = "Travel & Dates"
     case income = "Income"
-    case transfers = "Transfers & Settlements"
+    case transfers = "Transfers"
 
     public var id: String { rawValue }
 }
 
-/// Emoji-forward spending or income category with Copilot-style color coding and rollover support.
+/// Spending or income category using native SF Symbol icons and restrained tint colors.
 public struct FinanceCategory: Codable, Hashable, Identifiable, Sendable {
     public var id: UUID
     public var name: String
-    public var emoji: String
+    public var iconName: String
     public var colorHex: String
     public var group: CategoryGroup
     public var isIncome: Bool
@@ -26,7 +26,7 @@ public struct FinanceCategory: Codable, Hashable, Identifiable, Sendable {
     public init(
         id: UUID = UUID(),
         name: String,
-        emoji: String,
+        iconName: String,
         colorHex: String,
         group: CategoryGroup,
         isIncome: Bool = false,
@@ -35,7 +35,7 @@ public struct FinanceCategory: Codable, Hashable, Identifiable, Sendable {
     ) {
         self.id = id
         self.name = name
-        self.emoji = emoji
+        self.iconName = iconName
         self.colorHex = colorHex
         self.group = group
         self.isIncome = isIncome
@@ -45,7 +45,6 @@ public struct FinanceCategory: Codable, Hashable, Identifiable, Sendable {
 }
 
 public enum DefaultCategories {
-    // Deterministic UUIDs so demo data, tests, and default budgets can link cleanly.
     public static let rentId = UUID(uuidString: "11111111-1111-1111-1111-111111111001")!
     public static let utilitiesId = UUID(uuidString: "11111111-1111-1111-1111-111111111002")!
     public static let groceriesId = UUID(uuidString: "11111111-1111-1111-1111-111111111003")!
@@ -62,21 +61,29 @@ public enum DefaultCategories {
     public static let sideHustleId = UUID(uuidString: "11111111-1111-1111-1111-111111111014")!
     public static let transferId = UUID(uuidString: "11111111-1111-1111-1111-111111111015")!
 
+    public static let availableSymbolIcons: [String] = [
+        "house.fill", "bolt.fill", "cart.fill", "fork.knife",
+        "cup.and.saucer.fill", "wineglass.fill", "repeat", "tram.fill",
+        "bag.fill", "figure.run", "airplane", "sofa.fill",
+        "pawprint.fill", "music.note", "ticket.fill", "gift.fill",
+        "book.fill", "car.fill", "heart.fill", "tag.fill"
+    ]
+
     public static let all: [FinanceCategory] = [
-        FinanceCategory(id: rentId, name: "Rent & Housing", emoji: "🏠", colorHex: "#4CC9F0", group: .essentials, defaultSplitMode: .incomeProportional),
-        FinanceCategory(id: utilitiesId, name: "Utilities & Wi-Fi", emoji: "⚡️", colorHex: "#38BDF8", group: .essentials, defaultSplitMode: .even),
-        FinanceCategory(id: groceriesId, name: "Groceries", emoji: "🥑", colorHex: "#34F5C5", group: .essentials, defaultSplitMode: .even),
-        FinanceCategory(id: diningId, name: "Dining & Takeout", emoji: "🍜", colorHex: "#FF6B8B", group: .lifestyle, defaultSplitMode: .even),
-        FinanceCategory(id: coffeeId, name: "Matcha & Coffee", emoji: "🧋", colorHex: "#FFD166", group: .lifestyle, defaultSplitMode: .personal),
-        FinanceCategory(id: dateNightId, name: "Date Nights", emoji: "🥂", colorHex: "#F472B6", group: .travel, defaultSplitMode: .even),
-        FinanceCategory(id: subscriptionsId, name: "Subscriptions", emoji: "🎧", colorHex: "#B58CFF", group: .essentials, defaultSplitMode: .even),
-        FinanceCategory(id: transitId, name: "Transit & Rides", emoji: "🚇", colorHex: "#60A5FA", group: .essentials, defaultSplitMode: .personal),
-        FinanceCategory(id: shoppingId, name: "Fits & Shopping", emoji: "🛍️", colorHex: "#FB923C", group: .personal, defaultSplitMode: .personal),
-        FinanceCategory(id: wellnessId, name: "Gym & Glow", emoji: "🧘", colorHex: "#2DD4BF", group: .personal, defaultSplitMode: .personal),
-        FinanceCategory(id: travelId, name: "Trips & Getaways", emoji: "✈️", colorHex: "#818CF8", group: .travel, defaultSplitMode: .even),
-        FinanceCategory(id: homeId, name: "Home & Decor", emoji: "🪴", colorHex: "#A3E635", group: .essentials, defaultSplitMode: .even),
-        FinanceCategory(id: paycheckId, name: "Paycheck", emoji: "💸", colorHex: "#34F5C5", group: .income, isIncome: true, isExcludedFromBudget: true),
-        FinanceCategory(id: sideHustleId, name: "Freelance & Bonus", emoji: "🚀", colorHex: "#4ADE80", group: .income, isIncome: true, isExcludedFromBudget: true),
-        FinanceCategory(id: transferId, name: "Transfer & Settle", emoji: "🔄", colorHex: "#94A3B8", group: .transfers, isExcludedFromBudget: true)
+        FinanceCategory(id: rentId, name: "Rent & Housing", iconName: "house.fill", colorHex: "#60A5FA", group: .essentials, defaultSplitMode: .incomeProportional),
+        FinanceCategory(id: utilitiesId, name: "Utilities & Internet", iconName: "bolt.fill", colorHex: "#38BDF8", group: .essentials, defaultSplitMode: .even),
+        FinanceCategory(id: groceriesId, name: "Groceries", iconName: "cart.fill", colorHex: "#34D399", group: .essentials, defaultSplitMode: .even),
+        FinanceCategory(id: diningId, name: "Dining Out", iconName: "fork.knife", colorHex: "#F87171", group: .lifestyle, defaultSplitMode: .even),
+        FinanceCategory(id: coffeeId, name: "Coffee & Cafes", iconName: "cup.and.saucer.fill", colorHex: "#FBBF24", group: .lifestyle, defaultSplitMode: .personal),
+        FinanceCategory(id: dateNightId, name: "Date Nights", iconName: "wineglass.fill", colorHex: "#F472B6", group: .travel, defaultSplitMode: .even),
+        FinanceCategory(id: subscriptionsId, name: "Subscriptions", iconName: "repeat", colorHex: "#A78BFA", group: .essentials, defaultSplitMode: .even),
+        FinanceCategory(id: transitId, name: "Transit & Rides", iconName: "tram.fill", colorHex: "#818CF8", group: .essentials, defaultSplitMode: .personal),
+        FinanceCategory(id: shoppingId, name: "Shopping", iconName: "bag.fill", colorHex: "#FB923C", group: .personal, defaultSplitMode: .personal),
+        FinanceCategory(id: wellnessId, name: "Fitness & Health", iconName: "figure.run", colorHex: "#2DD4BF", group: .personal, defaultSplitMode: .personal),
+        FinanceCategory(id: travelId, name: "Travel", iconName: "airplane", colorHex: "#93C5FD", group: .travel, defaultSplitMode: .even),
+        FinanceCategory(id: homeId, name: "Home & Goods", iconName: "sofa.fill", colorHex: "#A3E635", group: .essentials, defaultSplitMode: .even),
+        FinanceCategory(id: paycheckId, name: "Paycheck", iconName: "arrow.down.circle.fill", colorHex: "#34D399", group: .income, isIncome: true, isExcludedFromBudget: true),
+        FinanceCategory(id: sideHustleId, name: "Bonus & Other", iconName: "briefcase.fill", colorHex: "#4ADE80", group: .income, isIncome: true, isExcludedFromBudget: true),
+        FinanceCategory(id: transferId, name: "Transfer", iconName: "arrow.left.arrow.right", colorHex: "#9CA3AF", group: .transfers, isExcludedFromBudget: true)
     ]
 }

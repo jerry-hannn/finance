@@ -11,8 +11,8 @@ struct CSVImportExportView: View {
 
     @State private var csvInput = """
     Date,Merchant,Amount,Type,Category,Split,Notes
-    2026-12-18,Trader Joe's,-84.20,Expense,Groceries,50/50,Sunday restock
-    2026-12-19,Blue Bottle Coffee,-13.50,Expense,Coffee,Treat,Morning lattes
+    2026-12-18,Trader Joe's,-84.20,Expense,Groceries,50/50,Weekly restock
+    2026-12-19,Blue Bottle Coffee,-13.50,Expense,Coffee,Treat,Morning coffee
     """
     @State private var selectedAccountId = UUID()
     @State private var paidBy: PartnerRole = .partnerA
@@ -22,12 +22,9 @@ struct CSVImportExportView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 16) {
+                VStack(spacing: 14) {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("IMPORT CSV STATEMENT")
-                            .font(.caption2.weight(.bold))
-                            .tracking(1.1)
-                            .foregroundStyle(DuetTheme.textMuted)
+                        SectionLabel("Import CSV Statement")
 
                         Text("Paste CSV rows from your bank, Monarch, or Mint. Supports Date, Merchant, Amount, Type, Category, Split, and Notes columns.")
                             .font(.caption)
@@ -38,7 +35,7 @@ struct CSVImportExportView: View {
                             .frame(height: 120)
                             .scrollContentBackground(.hidden)
                             .padding(8)
-                            .background(RoundedRectangle(cornerRadius: 12).fill(DuetTheme.surfaceElevated))
+                            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(DuetTheme.surfaceElevated))
 
                         HStack {
                             Picker("Account", selection: $selectedAccountId) {
@@ -46,7 +43,7 @@ struct CSVImportExportView: View {
                                     Text(acct.name).tag(acct.id)
                                 }
                             }
-                            .tint(DuetTheme.mint)
+                            .tint(DuetTheme.textPrimary)
 
                             Spacer()
 
@@ -54,7 +51,7 @@ struct CSVImportExportView: View {
                                 Text(model.profile.partnerA.name).tag(PartnerRole.partnerA)
                                 Text(model.profile.partnerB.name).tag(PartnerRole.partnerB)
                             }
-                            .tint(DuetTheme.cyan)
+                            .tint(DuetTheme.textSecondary)
                         }
 
                         HStack(spacing: 10) {
@@ -62,11 +59,11 @@ struct CSVImportExportView: View {
                                 parsedRows = CSVService.parseTransactions(from: csvInput)
                                 DuetHaptics.tap()
                             }
-                            .font(.subheadline.weight(.semibold))
+                            .font(.subheadline.weight(.medium))
                             .foregroundStyle(DuetTheme.textPrimary)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 11)
-                            .background(RoundedRectangle(cornerRadius: 12).fill(DuetTheme.surfaceElevated))
+                            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(DuetTheme.surfaceElevated))
 
                             Button("Import (\(parsedRows.count))") {
                                 _ = model.importCSVRows(
@@ -78,11 +75,11 @@ struct CSVImportExportView: View {
                                 DuetHaptics.success()
                                 dismiss()
                             }
-                            .font(.subheadline.weight(.bold))
+                            .font(.subheadline.weight(.semibold))
                             .foregroundStyle(DuetTheme.canvas)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 11)
-                            .background(RoundedRectangle(cornerRadius: 12).fill(DuetTheme.mint))
+                            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white))
                             .disabled(parsedRows.isEmpty)
                         }
                     }
@@ -90,23 +87,21 @@ struct CSVImportExportView: View {
 
                     if !parsedRows.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("PREVIEW (\(parsedRows.count) PARSED)")
-                                .font(.caption2.weight(.bold))
-                                .foregroundStyle(DuetTheme.textMuted)
+                            SectionLabel("Preview (\(parsedRows.count) rows)")
 
                             ForEach(parsedRows.prefix(8)) { row in
                                 HStack {
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(row.merchant)
-                                            .font(.caption.weight(.bold))
+                                            .font(.caption.weight(.semibold))
                                             .foregroundStyle(DuetTheme.textPrimary)
-                                        Text("\(row.date.formatted(date: .abbreviated, time: .omitted)) • \(row.rawCategory ?? "Auto")")
+                                        Text("\(row.date.formatted(date: .abbreviated, time: .omitted)) · \(row.rawCategory ?? "Auto")")
                                             .font(.caption2)
                                             .foregroundStyle(DuetTheme.textSecondary)
                                     }
                                     Spacer()
                                     Text(model.formatCurrency(row.amount))
-                                        .font(.caption.weight(.bold))
+                                        .font(.caption.weight(.semibold))
                                         .monospacedDigit()
                                         .foregroundStyle(row.kind == .income ? DuetTheme.mint : DuetTheme.textPrimary)
                                 }
@@ -115,12 +110,8 @@ struct CSVImportExportView: View {
                         .duetCard()
                     }
 
-                    // Export section
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("EXPORT ALL DATA TO CSV")
-                            .font(.caption2.weight(.bold))
-                            .tracking(1.1)
-                            .foregroundStyle(DuetTheme.textMuted)
+                        SectionLabel("Export Ledger")
                         Text("Includes partner shares, split modes, categories, and review status for \(model.data.transactions.count) transactions.")
                             .font(.caption)
                             .foregroundStyle(DuetTheme.textSecondary)
@@ -131,14 +122,14 @@ struct CSVImportExportView: View {
                             UIPasteboard.general.string = exported
                             #endif
                             DuetHaptics.success()
-                            model.showToast("Copied full CSV to clipboard 📋")
+                            model.showToast("Copied CSV to clipboard")
                         } label: {
-                            Label("Copy Full CSV Export", systemImage: "square.and.arrow.up")
-                                .font(.subheadline.weight(.bold))
-                                .foregroundStyle(DuetTheme.canvas)
+                            Label("Copy CSV Export", systemImage: "square.and.arrow.up")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(DuetTheme.textPrimary)
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 12)
-                                .background(RoundedRectangle(cornerRadius: 13).fill(DuetTheme.cyan))
+                                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(DuetTheme.surfaceElevated))
                         }
                     }
                     .duetCard()

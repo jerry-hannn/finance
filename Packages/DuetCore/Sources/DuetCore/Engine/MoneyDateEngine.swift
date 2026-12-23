@@ -1,6 +1,6 @@
 import Foundation
 
-/// Generates Gen-Z-resonant Couple Vibe Scores, actionable insights, and monthly "Money Date" wrapped reports.
+/// Generates Couple Sync Scores, actionable insights, and monthly "Money Date" review reports.
 public enum MoneyDateEngine {
 
     public static func generateReport(
@@ -75,7 +75,7 @@ public enum MoneyDateEngine {
 
         let treatsGiven = monthExpenses.filter { $0.split.mode == .treat }.count
 
-        // Biggest non-rent splurge makes Money Date fun & relatable.
+        // Largest non-rent expense for the monthly recap.
         let biggestSplurge = monthExpenses
             .filter { $0.categoryId != DefaultCategories.rentId }
             .max(by: { $0.amount < $1.amount })
@@ -93,12 +93,6 @@ public enum MoneyDateEngine {
         let spendDays = Set(monthExpenses.map { DateHelpers.dayOfMonth(for: $0.date, calendar: calendar) })
         let noSpendDays = max(0, elapsedDays - spendDays.filter { $0 <= elapsedDays }.count)
 
-        // Compute Vibe Score (0...100):
-        // - Savings rate contribution (0..35)
-        // - Budget adherence (0..25)
-        // - Review hygiene & sync (0..15)
-        // - Settle-up harmony (0..15)
-        // - Shared goal momentum (0..10)
         var score = 45.0
         if cashflow.income > 0 {
             score += min(max(cashflow.savingsRatePercent, -10), 35)
@@ -119,44 +113,43 @@ public enum MoneyDateEngine {
         let (vibeTitle, vibeSubtitle): (String, String) = {
             switch finalScore {
             case 85...99:
-                return ("Main Character Energy ✨", "You two are stacked, synced, and effortlessly on pace.")
+                return ("In Sync", "Strong savings rate, steady budgets, and clear shared splits.")
             case 70...84:
-                return ("Locked In & Thriving 🌊", "Strong savings rhythm with room for fun dates.")
+                return ("Strong Momentum", "Healthy cashflow rhythm with room left in discretionary budgets.")
             case 55...69:
-                return ("Chill Progress 🪴", "Mostly balanced — one quick budget tune-up puts you ahead.")
+                return ("Steady Pace", "Mostly balanced. A quick budget tune-up will put you ahead.")
             default:
-                return ("Reset & Rebalance 💫", "Spendy month! Grab iced coffees and run a 10-min Money Date.")
+                return ("Time to Reset", "Higher-spend month. Take ten minutes to review and rebalance.")
             }
         }()
 
-        // Build playful, genuinely useful insights.
         var insights: [MoneyInsight] = []
 
         if cashflow.savingsRatePercent >= 20 {
             insights.append(MoneyInsight(
                 id: "savings-rate",
-                emoji: "🚀",
+                iconName: "arrow.up.right",
                 title: "\(CurrencyFormatter.formatPercent(cashflow.savingsRatePercent, decimals: 0)) Savings Rate",
-                detail: "You pocketed \(CurrencyFormatter.formatWhole(cashflow.netSavings, currencyCode: profile.currencyCode)) together in \(month.shortTitle).",
-                tone: .hype
+                detail: "Saved \(CurrencyFormatter.formatWhole(cashflow.netSavings, currencyCode: profile.currencyCode)) together in \(month.shortTitle).",
+                tone: .positive
             ))
         } else if cashflow.income > 0 {
             insights.append(MoneyInsight(
                 id: "savings-rate",
-                emoji: "💡",
+                iconName: "chart.line.uptrend.xyaxis",
                 title: "Savings Rate: \(CurrencyFormatter.formatPercent(cashflow.savingsRatePercent, decimals: 0))",
-                detail: "Trimming 1–2 splurges could push you past 20% next month.",
-                tone: .headsUp
+                detail: "Trimming one or two discretionary purchases could move you above 20%.",
+                tone: .caution
             ))
         }
 
         if noSpendDays >= 3 {
             insights.append(MoneyInsight(
                 id: "no-spend",
-                emoji: "🔥",
+                iconName: "calendar",
                 title: "\(noSpendDays) No-Spend Days",
-                detail: "Quiet wallet days add up fast toward your shared goals.",
-                tone: .hype
+                detail: "Zero-spend days kept daily average spending well under pace.",
+                tone: .positive
             ))
         }
 
@@ -170,38 +163,38 @@ public enum MoneyDateEngine {
         if recSummary.totalMonthlySubscriptions > 0 {
             insights.append(MoneyInsight(
                 id: "subs-audit",
-                emoji: "🎧",
+                iconName: "repeat",
                 title: "\(CurrencyFormatter.formatWhole(recSummary.totalMonthlySubscriptions, currencyCode: profile.currencyCode))/mo in Subscriptions",
-                detail: "That's \(CurrencyFormatter.formatWhole(recSummary.totalAnnualSubscriptions, currencyCode: profile.currencyCode))/yr — worth a 2-minute keep-or-cut check.",
-                tone: .chill
+                detail: "Annualized at \(CurrencyFormatter.formatWhole(recSummary.totalAnnualSubscriptions, currencyCode: profile.currencyCode))/yr across shared and solo plans.",
+                tone: .neutral
             ))
         }
 
         if treatsGiven > 0 {
             insights.append(MoneyInsight(
                 id: "treats",
-                emoji: "💝",
+                iconName: "gift",
                 title: "\(treatsGiven) Partner Treat\(treatsGiven == 1 ? "" : "s") Logged",
-                detail: "Generosity > keeping score on every latte.",
-                tone: .hype
+                detail: "Shared moments logged with zero split balance owed.",
+                tone: .positive
             ))
         }
 
         if let hottest = budgetOverview.items.first(where: { $0.status == .overBudget || $0.status == .watchPace }) {
             insights.append(MoneyInsight(
                 id: "budget-watch",
-                emoji: hottest.category.emoji,
+                iconName: hottest.category.iconName,
                 title: "\(hottest.category.name) is \(hottest.status.label)",
                 detail: "\(CurrencyFormatter.formatWhole(hottest.spent, currencyCode: profile.currencyCode)) of \(CurrencyFormatter.formatWhole(hottest.effectiveLimit, currencyCode: profile.currencyCode)) used.",
-                tone: .headsUp
+                tone: .caution
             ))
         }
 
         let prompt: String
         if let firstGoal = goals.first(where: { !$0.isCompleted }) {
-            prompt = "What's one easy swap this month to add +$150 to \(firstGoal.emoji) \(firstGoal.name)?"
+            prompt = "What is one small adjustment this month to put an extra $150 toward \(firstGoal.name)?"
         } else {
-            prompt = "What's one splurge we loved this month and one we'd totally skip next month?"
+            prompt = "Which purchase felt most worth it this month, and which one would you skip next month?"
         }
 
         return MoneyDateReport(

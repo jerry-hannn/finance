@@ -24,7 +24,6 @@ struct TransactionsView: View {
 
     private var filteredTransactions: [DuetCore.Transaction] {
         model.data.transactions.filter { tx in
-            // Lens filter: hide pure solo transactions of the other partner
             if model.activeLens == .partnerA && tx.kind == .expense {
                 let split = model.computedSplit(for: tx)
                 if split.partnerAShare == 0 && tx.paidBy != .partnerA { return false }
@@ -82,33 +81,34 @@ struct TransactionsView: View {
                             ForEach(ActivityFilter.allCases) { filter in
                                 let active = selectedFilter == filter
                                 Button {
-                                    withAnimation(.easeInOut(duration: 0.2)) {
+                                    withAnimation(.easeInOut(duration: 0.18)) {
                                         selectedFilter = filter
                                     }
                                     DuetHaptics.tap()
                                 } label: {
-                                    HStack(spacing: 4) {
+                                    HStack(spacing: 5) {
                                         Text(filter.rawValue)
-                                            .font(.caption.weight(.semibold))
+                                            .font(.caption.weight(.medium))
                                         if filter == .unreviewed && !model.unreviewedTransactions.isEmpty {
                                             Text("\(model.unreviewedTransactions.count)")
-                                                .font(.caption2.weight(.bold))
+                                                .font(.caption2.weight(.semibold))
                                                 .padding(.horizontal, 5)
                                                 .padding(.vertical, 1)
-                                                .background(Capsule().fill(DuetTheme.amber))
-                                                .foregroundStyle(DuetTheme.canvas)
+                                                .background(Capsule().fill(active ? DuetTheme.canvas.opacity(0.18) : DuetTheme.amber.opacity(0.2)))
+                                                .foregroundStyle(active ? DuetTheme.canvas : DuetTheme.amber)
                                         }
                                     }
                                     .foregroundStyle(active ? DuetTheme.canvas : DuetTheme.textSecondary)
                                     .padding(.horizontal, 12)
                                     .padding(.vertical, 7)
-                                    .background(Capsule().fill(active ? DuetTheme.mint : DuetTheme.surfaceElevated))
+                                    .background(Capsule().fill(active ? Color.white : DuetTheme.surface))
+                                    .overlay(Capsule().strokeBorder(active ? .clear : DuetTheme.borderSubtle, lineWidth: 0.75))
                                 }
                             }
                         }
                     }
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, 18)
                 .padding(.bottom, 10)
                 .background(DuetTheme.canvas)
 
@@ -119,25 +119,24 @@ struct TransactionsView: View {
                                 showReviewQueue = true
                             } label: {
                                 HStack(spacing: 12) {
-                                    Text("⚡️")
-                                        .font(.title3)
+                                    SymbolBadge(systemName: "tray.full", tint: DuetTheme.amber, size: 34)
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text("Swipe-Review \(model.unreviewedTransactions.count) items")
-                                            .font(.subheadline.weight(.bold))
+                                        Text("Review \(model.unreviewedTransactions.count) unreviewed")
+                                            .font(.subheadline.weight(.semibold))
                                             .foregroundStyle(DuetTheme.textPrimary)
-                                        Text("Quickly approve categories & split modes")
+                                        Text("Confirm categories and splits")
                                             .font(.caption2)
                                             .foregroundStyle(DuetTheme.textSecondary)
                                     }
                                     Spacer()
-                                    Text("Start")
-                                        .font(.caption.weight(.bold))
+                                    Text("Review")
+                                        .font(.caption.weight(.semibold))
                                         .foregroundStyle(DuetTheme.canvas)
-                                        .padding(.horizontal, 10)
+                                        .padding(.horizontal, 11)
                                         .padding(.vertical, 5)
-                                        .background(Capsule().fill(DuetTheme.amber))
+                                        .background(Capsule().fill(Color.white))
                                 }
-                                .padding(.vertical, 4)
+                                .padding(.vertical, 2)
                             }
                             .listRowBackground(DuetTheme.surface)
                         }
@@ -155,7 +154,7 @@ struct TransactionsView: View {
                                             model.markReviewed(id: tx.id, reviewed: !tx.isReviewed)
                                             DuetHaptics.success()
                                         } label: {
-                                            Label(tx.isReviewed ? "Unreview" : "Review", systemImage: "checkmark.circle.fill")
+                                            Label(tx.isReviewed ? "Unreview" : "Review", systemImage: "checkmark.circle")
                                         }
                                         .tint(DuetTheme.mint)
 
@@ -164,7 +163,7 @@ struct TransactionsView: View {
                                                 model.quickUpdateSplit(transactionId: tx.id, mode: .even)
                                                 DuetHaptics.tap()
                                             } label: {
-                                                Label("50/50", systemImage: "equal.circle.fill")
+                                                Label("50/50", systemImage: "equal.circle")
                                             }
                                             .tint(DuetTheme.cyan)
                                         }
@@ -180,7 +179,7 @@ struct TransactionsView: View {
                             }
                         } header: {
                             Text(dayHeaderTitle(for: day))
-                                .font(.caption.weight(.bold))
+                                .font(.caption.weight(.semibold))
                                 .foregroundStyle(DuetTheme.textMuted)
                         }
                     }
@@ -191,23 +190,24 @@ struct TransactionsView: View {
             }
             .background(DuetTheme.canvas.ignoresSafeArea())
             .navigationTitle("Activity")
-            .searchable(text: $searchText, prompt: "Search merchants, notes, tags...")
+            .searchable(text: $searchText, prompt: "Search merchants, notes, tags")
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
                         showRules = true
                     } label: {
-                        Label("Rules", systemImage: "wand.and.stars")
-                            .font(.subheadline)
-                            .foregroundStyle(DuetTheme.lilac)
+                        Text("Rules")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(DuetTheme.textSecondary)
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         onOpenAddExpense()
                     } label: {
-                        Image(systemName: "plus.circle.fill")
-                            .foregroundStyle(DuetTheme.mint)
+                        Image(systemName: "plus")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(DuetTheme.textPrimary)
                     }
                 }
             }
@@ -235,29 +235,30 @@ struct TransactionsView: View {
 
         return HStack(spacing: 12) {
             ZStack(alignment: .topTrailing) {
-                CategoryBadge(category: cat, size: 40)
+                CategoryBadge(category: cat, size: 38)
                 if !tx.isReviewed && tx.kind == .expense {
                     Circle()
                         .fill(DuetTheme.amber)
-                        .frame(width: 9, height: 9)
-                        .offset(x: 1, y: -1)
+                        .frame(width: 7, height: 7)
+                        .offset(x: 2, y: -2)
                 }
             }
 
             VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 5) {
+                HStack(spacing: 6) {
                     Text(tx.merchant)
-                        .font(.subheadline.weight(.semibold))
+                        .font(.subheadline.weight(.medium))
                         .foregroundStyle(DuetTheme.textPrimary)
                         .lineLimit(1)
                     if !tx.reactions.isEmpty {
-                        Text(tx.reactions.map(\.emoji).joined())
-                            .font(.caption2)
+                        Image(systemName: "bubble.left.fill")
+                            .font(.system(size: 10))
+                            .foregroundStyle(DuetTheme.textMuted)
                     }
                 }
 
                 HStack(spacing: 6) {
-                    Text("\(payer.emoji) \(payer.name)")
+                    Text(payer.name)
                         .font(.caption2)
                         .foregroundStyle(DuetTheme.textSecondary)
                     if tx.kind == .expense {
@@ -272,7 +273,7 @@ struct TransactionsView: View {
                 Text(tx.kind == .income
                      ? model.formatCurrency(displayedAmount, showSign: true)
                      : model.formatCurrency(displayedAmount))
-                    .font(.subheadline.weight(.bold))
+                    .font(.subheadline.weight(.semibold))
                     .monospacedDigit()
                     .foregroundStyle(tx.kind == .income ? DuetTheme.mint : DuetTheme.textPrimary)
 

@@ -2,7 +2,7 @@ import SwiftUI
 import Charts
 import DuetCore
 
-/// Copilot Money-inspired cumulative daily spending pace chart showing actual spend,
+/// Clean Copilot-inspired cumulative spending pace chart comparing actual spend,
 /// ideal linear budget line, and previous month's ghost trajectory.
 struct SpendingPaceChartView: View {
     let points: [SpendingPacePoint]
@@ -19,29 +19,26 @@ struct SpendingPaceChartView: View {
 
     var body: some View {
         Chart {
-            // Previous month ghost trajectory
             ForEach(points) { point in
                 LineMark(
                     x: .value("Day", point.day),
                     y: .value("Last Month", NSDecimalNumber(decimal: point.previousMonthCumulative).doubleValue),
                     series: .value("Series", "Last Month")
                 )
-                .foregroundStyle(Color.white.opacity(0.16))
-                .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [3, 4]))
+                .foregroundStyle(Color.white.opacity(0.14))
+                .lineStyle(StrokeStyle(lineWidth: 1.25, dash: [3, 4]))
             }
 
-            // Ideal linear budget pace line
             ForEach(points) { point in
                 LineMark(
                     x: .value("Day", point.day),
                     y: .value("Ideal", NSDecimalNumber(decimal: point.idealCumulative).doubleValue),
                     series: .value("Series", "Ideal")
                 )
-                .foregroundStyle(DuetTheme.cyan.opacity(0.65))
-                .lineStyle(StrokeStyle(lineWidth: 1.8, dash: [6, 4]))
+                .foregroundStyle(Color.white.opacity(0.32))
+                .lineStyle(StrokeStyle(lineWidth: 1.4, dash: [5, 4]))
             }
 
-            // Actual cumulative spend area + glowing line
             ForEach(points) { point in
                 if let actual = point.actualCumulative {
                     let yVal = NSDecimalNumber(decimal: actual).doubleValue
@@ -51,7 +48,7 @@ struct SpendingPaceChartView: View {
                     )
                     .foregroundStyle(
                         LinearGradient(
-                            colors: [accentColor.opacity(0.32), accentColor.opacity(0.0)],
+                            colors: [accentColor.opacity(0.18), accentColor.opacity(0.0)],
                             startPoint: .top,
                             endPoint: .bottom
                         )
@@ -63,18 +60,17 @@ struct SpendingPaceChartView: View {
                         series: .value("Series", "Actual")
                     )
                     .foregroundStyle(accentColor)
-                    .lineStyle(StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+                    .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
                 }
             }
 
-            // Glowing terminal dot on today's cumulative spend
             if let latest = points.last(where: { $0.actualCumulative != nil }),
                let actual = latest.actualCumulative {
                 PointMark(
                     x: .value("Day", latest.day),
                     y: .value("Actual", NSDecimalNumber(decimal: actual).doubleValue)
                 )
-                .symbolSize(80)
+                .symbolSize(55)
                 .foregroundStyle(accentColor)
             }
         }
@@ -102,6 +98,6 @@ struct SpendingPaceChartView: View {
                 }
             }
         }
-        .frame(height: 165)
+        .frame(height: 158)
     }
 }

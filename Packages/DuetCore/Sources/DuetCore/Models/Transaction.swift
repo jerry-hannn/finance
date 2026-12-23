@@ -31,7 +31,7 @@ public enum SplitMode: String, Codable, Hashable, CaseIterable, Sendable, Identi
     case exactAmounts
     /// Line-by-line receipt splitting with automatic tax & tip proration.
     case itemizedReceipt
-    /// Payer treats the partner — shared experience, $0 debt owed ("On Me ✨").
+    /// Payer treats the partner — shared experience, $0 debt owed.
     case treat
     /// Payer fronted 100% for the other partner (full reimbursement IOU).
     case paidForPartner
@@ -40,14 +40,14 @@ public enum SplitMode: String, Codable, Hashable, CaseIterable, Sendable, Identi
 
     public var displayName: String {
         switch self {
-        case .personal: return "Just Me"
+        case .personal: return "Solo"
         case .even: return "50 / 50"
         case .incomeProportional: return "Fair Split"
         case .customPercentage: return "Custom %"
         case .exactAmounts: return "Exact $"
-        case .itemizedReceipt: return "Receipt Items"
-        case .treat: return "My Treat ✨"
-        case .paidForPartner: return "100% For You"
+        case .itemizedReceipt: return "Itemized"
+        case .treat: return "On Me"
+        case .paidForPartner: return "100% IOU"
         }
     }
 
@@ -57,23 +57,23 @@ public enum SplitMode: String, Codable, Hashable, CaseIterable, Sendable, Identi
         case .even: return "50/50"
         case .incomeProportional: return "Fair"
         case .customPercentage: return "Custom %"
-        case .exactAmounts: return "Exact $"
+        case .exactAmounts: return "Exact"
         case .itemizedReceipt: return "Itemized"
-        case .treat: return "Treat ✨"
-        case .paidForPartner: return "IOU 100%"
+        case .treat: return "Treat"
+        case .paidForPartner: return "IOU"
         }
     }
 
-    public var emoji: String {
+    public var iconName: String {
         switch self {
-        case .personal: return "👤"
-        case .even: return "⚖️"
-        case .incomeProportional: return "💫"
-        case .customPercentage: return "🎚️"
-        case .exactAmounts: return "🔢"
-        case .itemizedReceipt: return "🧾"
-        case .treat: return "💝"
-        case .paidForPartner: return "🤝"
+        case .personal: return "person"
+        case .even: return "equal"
+        case .incomeProportional: return "percent"
+        case .customPercentage: return "slider.horizontal.3"
+        case .exactAmounts: return "number"
+        case .itemizedReceipt: return "list.bullet.rectangle"
+        case .treat: return "gift"
+        case .paidForPartner: return "arrow.uturn.right"
         }
     }
 
@@ -166,24 +166,24 @@ public struct SplitConfiguration: Codable, Hashable, Sendable {
     public static let paidForPartner = SplitConfiguration(mode: .paidForPartner)
 }
 
-/// Emoji reaction or short note left by a partner on a transaction (Gen-Z collaborative touch).
+/// Collaborative note or quick tag left by a partner on a transaction.
 public struct PartnerReaction: Codable, Hashable, Identifiable, Sendable {
     public var id: UUID
     public var partner: PartnerRole
-    public var emoji: String
+    public var iconName: String
     public var comment: String?
     public var createdAt: Date
 
     public init(
         id: UUID = UUID(),
         partner: PartnerRole,
-        emoji: String,
+        iconName: String = "bubble.left.fill",
         comment: String? = nil,
         createdAt: Date = Date()
     ) {
         self.id = id
         self.partner = partner
-        self.emoji = emoji
+        self.iconName = iconName
         self.comment = comment
         self.createdAt = createdAt
     }

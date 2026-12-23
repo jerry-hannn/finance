@@ -1,7 +1,7 @@
 import SwiftUI
 import DuetCore
 
-/// Copilot-inspired + Tinder-style swipe-to-review deck for approving expenses and splitting in seconds.
+/// Clean swipe-to-review deck for approving expenses and adjusting splits in seconds.
 struct ReviewQueueView: View {
     @Environment(DuetAppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -16,18 +16,19 @@ struct ReviewQueueView: View {
         NavigationStack {
             VStack(spacing: 20) {
                 if let current = queue.first {
-                    Text("\(queue.count) left to review")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(DuetTheme.amber)
+                    Text("\(queue.count) remaining")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(DuetTheme.textSecondary)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 5)
-                        .background(Capsule().fill(DuetTheme.amber.opacity(0.15)))
+                        .background(Capsule().fill(DuetTheme.surface))
+                        .overlay(Capsule().strokeBorder(DuetTheme.borderSubtle, lineWidth: 0.75))
 
                     Spacer()
 
                     reviewCard(for: current)
-                        .offset(x: dragOffset.width, y: dragOffset.height * 0.15)
-                        .rotationEffect(.degrees(Double(dragOffset.width / 18)))
+                        .offset(x: dragOffset.width, y: dragOffset.height * 0.12)
+                        .rotationEffect(.degrees(Double(dragOffset.width / 22)))
                         .gesture(
                             DragGesture()
                                 .onChanged { value in
@@ -39,7 +40,7 @@ struct ReviewQueueView: View {
                                     } else if value.translation.width < -110 {
                                         quickSplit(current, mode: .even)
                                     }
-                                    withAnimation(.spring(response: 0.32, dampingFraction: 0.78)) {
+                                    withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) {
                                         dragOffset = .zero
                                     }
                                 }
@@ -48,22 +49,19 @@ struct ReviewQueueView: View {
                     Spacer()
 
                     VStack(spacing: 12) {
-                        Text("QUICK SPLIT & APPROVE")
-                            .font(.caption2.weight(.bold))
-                            .tracking(1.1)
-                            .foregroundStyle(DuetTheme.textMuted)
+                        SectionLabel("Quick Split")
 
                         HStack(spacing: 8) {
-                            quickActionPill(title: "50/50", emoji: "⚖️", color: DuetTheme.mint) {
+                            quickActionPill(title: "50/50", icon: "equal") {
                                 quickSplit(current, mode: .even)
                             }
-                            quickActionPill(title: "Fair", emoji: "💫", color: DuetTheme.cyan) {
+                            quickActionPill(title: "Fair", icon: "percent") {
                                 quickSplit(current, mode: .incomeProportional)
                             }
-                            quickActionPill(title: "Solo", emoji: "👤", color: DuetTheme.textSecondary) {
+                            quickActionPill(title: "Solo", icon: "person") {
                                 quickSplit(current, mode: .personal)
                             }
-                            quickActionPill(title: "Treat", emoji: "💝", color: DuetTheme.coral) {
+                            quickActionPill(title: "Treat", icon: "gift") {
                                 quickSplit(current, mode: .treat)
                             }
                         }
@@ -71,35 +69,36 @@ struct ReviewQueueView: View {
                         Button {
                             approve(current)
                         } label: {
-                            Label("Looks Good — Confirm ✓", systemImage: "checkmark.circle.fill")
-                                .font(.headline.weight(.bold))
+                            Text("Confirm")
+                                .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(DuetTheme.canvas)
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 15)
-                                .background(RoundedRectangle(cornerRadius: 16).fill(DuetTheme.mint))
+                                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white))
                         }
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, 18)
                 } else {
                     VStack(spacing: 14) {
-                        Text("✨")
-                            .font(.system(size: 64))
-                        Text("Inbox Zero!")
-                            .font(.title.weight(.black))
+                        Image(systemName: "checkmark.circle")
+                            .font(.system(size: 48, weight: .light))
                             .foregroundStyle(DuetTheme.mint)
-                        Text("Every expense is reviewed, categorized, and split cleanly.")
+                        Text("All Caught Up")
+                            .font(.title2.weight(.semibold))
+                            .foregroundStyle(DuetTheme.textPrimary)
+                        Text("Every expense has been reviewed and split.")
                             .font(.subheadline)
                             .foregroundStyle(DuetTheme.textSecondary)
                             .multilineTextAlignment(.center)
                             .padding(.horizontal, 32)
-                        Button("Back to Duet") {
+                        Button("Done") {
                             dismiss()
                         }
-                        .font(.headline.weight(.bold))
+                        .font(.subheadline.weight(.semibold))
                         .foregroundStyle(DuetTheme.canvas)
                         .padding(.horizontal, 28)
-                        .padding(.vertical, 13)
-                        .background(Capsule().fill(DuetTheme.mint))
+                        .padding(.vertical, 12)
+                        .background(Capsule().fill(Color.white))
                         .padding(.top, 8)
                     }
                 }
@@ -107,7 +106,7 @@ struct ReviewQueueView: View {
             .padding(.bottom, 24)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(DuetTheme.canvas.ignoresSafeArea())
-            .navigationTitle("Quick Review")
+            .navigationTitle("Review Queue")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -131,24 +130,25 @@ struct ReviewQueueView: View {
                     .foregroundStyle(DuetTheme.textSecondary)
             }
 
-            CategoryBadge(category: cat, size: 70)
+            CategoryBadge(category: cat, size: 60)
 
-            VStack(spacing: 6) {
+            VStack(spacing: 4) {
                 Text(tx.merchant)
-                    .font(.title2.weight(.bold))
+                    .font(.title3.weight(.semibold))
                     .foregroundStyle(DuetTheme.textPrimary)
                     .multilineTextAlignment(.center)
                 Text(cat.name)
-                    .font(.subheadline)
-                    .foregroundStyle(Color(hex: cat.colorHex))
+                    .font(.footnote)
+                    .foregroundStyle(DuetTheme.textSecondary)
             }
 
             Text(model.formatCurrency(tx.amount))
-                .font(.system(size: 42, weight: .black, design: .rounded))
+                .font(.system(size: 38, weight: .bold))
+                .tracking(-0.8)
                 .monospacedDigit()
                 .foregroundStyle(DuetTheme.textPrimary)
 
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 PartnerChip(partner: payer, compact: false)
                 if let acct = model.account(for: tx.accountId) {
                     Text(acct.name)
@@ -157,62 +157,69 @@ struct ReviewQueueView: View {
                 }
             }
 
-            Divider().overlay(DuetTheme.borderSubtle)
+            Divider().overlay(DuetTheme.separator)
 
             HStack {
                 Text("\(model.profile.partnerA.name): \(model.formatCurrency(split.partnerAShare))")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(Color(hex: model.profile.partnerA.accentHex))
+                    .font(.caption.weight(.medium))
+                    .monospacedDigit()
+                    .foregroundStyle(DuetTheme.textSecondary)
                 Spacer()
                 Text("\(model.profile.partnerB.name): \(model.formatCurrency(split.partnerBShare))")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(Color(hex: model.profile.partnerB.accentHex))
+                    .font(.caption.weight(.medium))
+                    .monospacedDigit()
+                    .foregroundStyle(DuetTheme.textSecondary)
             }
 
-            Text("Swipe right to confirm →  •  ← Swipe left for 50/50")
+            Text("Swipe right to confirm · Swipe left for 50/50")
                 .font(.caption2)
                 .foregroundStyle(DuetTheme.textMuted)
         }
-        .padding(24)
+        .padding(22)
         .frame(maxWidth: .infinity)
         .background(
-            RoundedRectangle(cornerRadius: 28, style: .continuous)
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
                 .fill(DuetTheme.surface)
                 .overlay(
-                    RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    RoundedRectangle(cornerRadius: 24, style: .continuous)
                         .strokeBorder(
                             dragOffset.width > 40 ? DuetTheme.mint : (dragOffset.width < -40 ? DuetTheme.cyan : DuetTheme.borderHighlight),
-                            lineWidth: 1.5
+                            lineWidth: 1
                         )
                 )
         )
-        .shadow(color: Color.black.opacity(0.35), radius: 20, y: 10)
-        .padding(.horizontal, 20)
+        .shadow(color: Color.black.opacity(0.4), radius: 22, y: 10)
+        .padding(.horizontal, 18)
     }
 
-    private func quickActionPill(title: String, emoji: String, color: Color, action: @escaping () -> Void) -> some View {
+    private func quickActionPill(title: String, icon: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            VStack(spacing: 3) {
-                Text(emoji)
+            VStack(spacing: 5) {
+                Image(systemName: icon)
+                    .font(.caption.weight(.semibold))
                 Text(title)
-                    .font(.caption2.weight(.bold))
+                    .font(.caption2.weight(.medium))
             }
-            .foregroundStyle(color)
+            .foregroundStyle(DuetTheme.textPrimary)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 10)
-            .background(RoundedRectangle(cornerRadius: 12).fill(color.opacity(0.14)))
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(DuetTheme.surface)
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(DuetTheme.borderSubtle, lineWidth: 0.75))
+            )
         }
     }
 
     private func approve(_ tx: DuetCore.Transaction) {
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
             model.markReviewed(id: tx.id, reviewed: true)
         }
         DuetHaptics.success()
     }
 
     private func quickSplit(_ tx: DuetCore.Transaction, mode: SplitMode) {
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
             model.quickUpdateSplit(transactionId: tx.id, mode: mode)
         }
         DuetHaptics.success()

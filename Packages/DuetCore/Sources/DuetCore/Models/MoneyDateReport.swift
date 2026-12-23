@@ -1,32 +1,32 @@
 import Foundation
 
-/// A single friendly, non-judgmental Gen-Z insight card shown on Dashboard & Money Date.
+/// A single clear, non-judgmental insight card shown on Dashboard & Monthly Review.
 public struct MoneyInsight: Identifiable, Equatable, Sendable {
     public enum Tone: String, Codable, Sendable {
-        case hype
-        case chill
-        case headsUp
+        case positive
+        case neutral
+        case caution
     }
 
     public var id: String
-    public var emoji: String
+    public var iconName: String
     public var title: String
     public var detail: String
     public var tone: Tone
 
-    public init(id: String = UUID().uuidString, emoji: String, title: String, detail: String, tone: Tone) {
+    public init(id: String = UUID().uuidString, iconName: String, title: String, detail: String, tone: Tone) {
         self.id = id
-        self.emoji = emoji
+        self.iconName = iconName
         self.title = title
         self.detail = detail
         self.tone = tone
     }
 }
 
-/// Interactive monthly "Money Date" wrapped report for couples.
+/// Interactive monthly "Money Date" review report for couples.
 public struct MoneyDateReport: Equatable, Sendable {
     public let month: MonthKey
-    /// 0...100 composite Couple Money Vibe Score.
+    /// 0...100 composite Couple Sync Score.
     public let vibeScore: Int
     public let vibeTitle: String
     public let vibeSubtitle: String

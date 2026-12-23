@@ -2,16 +2,17 @@ import SwiftUI
 import DuetCore
 
 /// Detailed transaction view with split breakdown, itemized receipt table, quick split switcher,
-/// and collaborative partner emoji reactions & notes.
+/// and partner notes.
 struct TransactionDetailView: View {
     @Environment(DuetAppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
 
     @State private var tx: DuetCore.Transaction
-    @State private var reactionComment = ""
+    @State private var noteDraft = ""
+    @State private var selectedTagIcon = "bubble.left.fill"
     @State private var showReceiptEditor = false
 
-    private let quickEmojis = ["❤️", "🔥", "😂", "👀", "🙌", "🍜"]
+    private let quickIcons = ["heart.fill", "hand.thumbsup.fill", "star.fill", "bookmark.fill", "bubble.left.fill"]
 
     init(transaction: DuetCore.Transaction) {
         _tx = State(initialValue: transaction)
@@ -23,7 +24,7 @@ struct TransactionDetailView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 16) {
+            VStack(spacing: 14) {
                 headerCard
 
                 if tx.kind == .expense {
@@ -36,7 +37,7 @@ struct TransactionDetailView: View {
 
                 detailsEditCard
 
-                reactionsCard
+                partnerNotesCard
 
                 Button(role: .destructive) {
                     model.deleteTransaction(id: tx.id)
@@ -44,10 +45,10 @@ struct TransactionDetailView: View {
                     dismiss()
                 } label: {
                     Label("Delete Transaction", systemImage: "trash")
-                        .font(.subheadline.weight(.semibold))
+                        .font(.subheadline.weight(.medium))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 13)
-                        .background(RoundedRectangle(cornerRadius: 14).fill(DuetTheme.coral.opacity(0.14)))
+                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(DuetTheme.coral.opacity(0.12)))
                         .foregroundStyle(DuetTheme.coral)
                 }
             }
@@ -62,8 +63,8 @@ struct TransactionDetailView: View {
                     model.updateTransaction(tx)
                     dismiss()
                 }
-                .fontWeight(.bold)
-                .foregroundStyle(DuetTheme.mint)
+                .fontWeight(.semibold)
+                .foregroundStyle(Color.white)
             }
         }
         .sheet(isPresented: $showReceiptEditor) {
@@ -85,17 +86,18 @@ struct TransactionDetailView: View {
         let cat = model.category(for: tx.categoryId)
         let payer = model.profile.partner(for: tx.paidBy)
         return VStack(spacing: 10) {
-            CategoryBadge(category: cat, size: 58)
+            CategoryBadge(category: cat, size: 52)
             Text(tx.merchant)
-                .font(.title3.weight(.bold))
+                .font(.title3.weight(.semibold))
                 .foregroundStyle(DuetTheme.textPrimary)
             Text(model.formatCurrency(tx.amount))
-                .font(.system(size: 36, weight: .black, design: .rounded))
+                .font(.system(size: 34, weight: .bold))
+                .tracking(-0.6)
                 .monospacedDigit()
                 .foregroundStyle(tx.kind == .income ? DuetTheme.mint : DuetTheme.textPrimary)
             HStack(spacing: 8) {
                 PartnerChip(partner: payer, compact: true)
-                Text("•").foregroundStyle(DuetTheme.textMuted)
+                Text("·").foregroundStyle(DuetTheme.textMuted)
                 Text(tx.date.formatted(date: .abbreviated, time: .omitted))
                     .font(.caption)
                     .foregroundStyle(DuetTheme.textSecondary)
@@ -105,55 +107,60 @@ struct TransactionDetailView: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .duetCard()
+        .duetCard(padding: 20)
     }
 
     private var splitBreakdownCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("SPLIT BREAKDOWN")
-                    .font(.caption2.weight(.bold))
-                    .tracking(1.1)
-                    .foregroundStyle(DuetTheme.textMuted)
+                SectionLabel("Split Breakdown")
                 Spacer()
                 Menu {
                     ForEach([SplitMode.even, .incomeProportional, .customPercentage, .personal, .treat, .paidForPartner]) { mode in
-                        Button("\(mode.emoji) \(mode.displayName)") {
+                        Button {
                             tx.split.mode = mode
                             model.updateTransaction(tx)
                             DuetHaptics.tap()
+                        } label: {
+                            Label(mode.displayName, systemImage: mode.iconName)
                         }
                     }
-                    Button("🧾 Itemized Receipt Editor") {
+                    Button {
                         showReceiptEditor = true
+                    } label: {
+                        Label("Itemize Receipt", systemImage: "list.bullet.rectangle")
                     }
                 } label: {
-                    Text("Change Split ▾")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(DuetTheme.mint)
+                    HStack(spacing: 3) {
+                        Text("Change")
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 10, weight: .semibold))
+                    }
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(DuetTheme.textPrimary)
                 }
             }
 
             if tx.split.mode == .customPercentage {
                 VStack(spacing: 4) {
                     Slider(value: $tx.split.partnerAPercentage, in: 0...100, step: 5)
-                        .tint(DuetTheme.lilac)
+                        .tint(Color.white)
                         .onChange(of: tx.split.partnerAPercentage) { _, _ in
                             model.updateTransaction(tx)
                         }
                     HStack {
                         Text("\(model.profile.partnerA.name) \(Int(tx.split.partnerAPercentage))%")
-                            .font(.caption2.weight(.bold))
-                            .foregroundStyle(Color(hex: model.profile.partnerA.accentHex))
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(DuetTheme.textSecondary)
                         Spacer()
                         Text("\(model.profile.partnerB.name) \(100 - Int(tx.split.partnerAPercentage))%")
-                            .font(.caption2.weight(.bold))
-                            .foregroundStyle(Color(hex: model.profile.partnerB.accentHex))
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(DuetTheme.textSecondary)
                     }
                 }
             }
 
-            HStack(spacing: 12) {
+            HStack(spacing: 10) {
                 shareTile(partner: model.profile.partnerA, share: split.partnerAShare)
                 shareTile(partner: model.profile.partnerB, share: split.partnerBShare)
             }
@@ -161,9 +168,10 @@ struct TransactionDetailView: View {
             if let debtor = split.debtor {
                 let debtorName = model.profile.partner(for: debtor).name
                 let creditorName = model.profile.partner(for: model.profile.otherRole(from: debtor)).name
+                Divider().overlay(DuetTheme.separator)
                 HStack {
                     Text("\(debtorName) owes \(creditorName) \(model.formatCurrency(split.owedAmount))")
-                        .font(.caption.weight(.bold))
+                        .font(.caption.weight(.medium))
                         .foregroundStyle(DuetTheme.mint)
                     Spacer()
                     Toggle("Settled", isOn: $tx.split.isSettled)
@@ -173,70 +181,76 @@ struct TransactionDetailView: View {
                             model.updateTransaction(tx)
                         }
                 }
-                .padding(.top, 4)
             }
         }
-        .duetCard(glow: DuetTheme.lilac)
+        .duetCard()
     }
 
     private func shareTile(partner: Partner, share: Decimal) -> some View {
-        let color = Color(hex: partner.accentHex)
-        return VStack(alignment: .leading, spacing: 3) {
-            Text("\(partner.emoji) \(partner.name)'s cost")
-                .font(.caption2)
-                .foregroundStyle(DuetTheme.textSecondary)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                PartnerAvatar(partner: partner, size: 18)
+                Text(partner.name)
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(DuetTheme.textSecondary)
+            }
             Text(model.formatCurrency(share))
-                .font(.headline.weight(.bold))
+                .font(.headline.weight(.semibold))
                 .monospacedDigit()
-                .foregroundStyle(color)
+                .foregroundStyle(DuetTheme.textPrimary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(11)
-        .background(RoundedRectangle(cornerRadius: 12).fill(color.opacity(0.11)))
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(DuetTheme.surfaceElevated))
     }
 
     private var itemizedReceiptBreakdownCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("ITEMIZED RECEIPT 🧾")
-                .font(.caption2.weight(.bold))
-                .tracking(1.1)
-                .foregroundStyle(DuetTheme.textMuted)
+            HStack {
+                SectionLabel("Itemized Receipt")
+                Spacer()
+                Button("Edit") {
+                    showReceiptEditor = true
+                }
+                .font(.caption.weight(.medium))
+                .foregroundStyle(DuetTheme.textSecondary)
+            }
 
             ForEach(tx.split.lineItems) { item in
                 HStack {
                     Text(item.name)
-                        .font(.caption.weight(.semibold))
+                        .font(.caption.weight(.medium))
                         .foregroundStyle(DuetTheme.textPrimary)
                     Spacer()
                     Text(item.assignment.displayName(for: model.profile))
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(DuetTheme.cyan)
-                        .padding(.horizontal, 8)
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(DuetTheme.textSecondary)
+                        .padding(.horizontal, 7)
                         .padding(.vertical, 2)
-                        .background(Capsule().fill(DuetTheme.cyan.opacity(0.14)))
+                        .background(Capsule().fill(DuetTheme.surfaceElevated))
                     Text(model.formatCurrency(item.amount))
-                        .font(.caption.weight(.bold))
+                        .font(.caption.weight(.semibold))
                         .monospacedDigit()
                         .foregroundStyle(DuetTheme.textPrimary)
-                        .frame(width: 68, alignment: .trailing)
+                        .frame(width: 66, alignment: .trailing)
                 }
             }
 
             if tx.split.receiptTax > 0 || tx.split.receiptTip > 0 {
-                Divider().overlay(DuetTheme.borderSubtle)
+                Divider().overlay(DuetTheme.separator)
                 HStack {
-                    Text("Prorated Tax + Tip")
+                    Text("Prorated Tax & Tip")
                         .font(.caption)
                         .foregroundStyle(DuetTheme.textSecondary)
                     Spacer()
                     Text(model.formatCurrency(tx.split.receiptTax + tx.split.receiptTip))
-                        .font(.caption.weight(.bold))
+                        .font(.caption.weight(.semibold))
                         .monospacedDigit()
-                        .foregroundStyle(DuetTheme.amber)
+                        .foregroundStyle(DuetTheme.textPrimary)
                 }
             }
         }
-        .duetCard(glow: DuetTheme.amber)
+        .duetCard()
     }
 
     private var detailsEditCard: some View {
@@ -248,68 +262,82 @@ struct TransactionDetailView: View {
                 Spacer()
                 Picker("Category", selection: $tx.categoryId) {
                     ForEach(model.data.categories) { cat in
-                        Text("\(cat.emoji) \(cat.name)").tag(cat.id)
+                        Text(cat.name).tag(cat.id)
                     }
                 }
-                .tint(DuetTheme.mint)
+                .tint(DuetTheme.textPrimary)
             }
 
-            Divider().overlay(DuetTheme.borderSubtle)
+            Divider().overlay(DuetTheme.separator)
 
-            Toggle("Reviewed ✓", isOn: $tx.isReviewed)
+            Toggle("Reviewed", isOn: $tx.isReviewed)
                 .font(.subheadline)
                 .foregroundStyle(DuetTheme.textSecondary)
                 .tint(DuetTheme.mint)
 
-            Divider().overlay(DuetTheme.borderSubtle)
+            Divider().overlay(DuetTheme.separator)
 
-            TextField("Notes...", text: $tx.notes, axis: .vertical)
+            TextField("Notes", text: $tx.notes, axis: .vertical)
                 .font(.subheadline)
                 .foregroundStyle(DuetTheme.textPrimary)
         }
         .duetCard()
     }
 
-    private var reactionsCard: some View {
+    private var partnerNotesCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("COUPLE REACTIONS & NOTES")
-                .font(.caption2.weight(.bold))
-                .tracking(1.1)
-                .foregroundStyle(DuetTheme.textMuted)
+            SectionLabel("Partner Notes")
 
-            HStack(spacing: 10) {
-                ForEach(quickEmojis, id: \.self) { emoji in
+            HStack(spacing: 8) {
+                ForEach(quickIcons, id: \.self) { icon in
+                    let active = selectedTagIcon == icon
                     Button {
-                        let reaction = PartnerReaction(
-                            partner: model.profile.activeUserRole,
-                            emoji: emoji,
-                            comment: reactionComment.isEmpty ? nil : reactionComment
-                        )
-                        tx.reactions.append(reaction)
-                        model.addReaction(transactionId: tx.id, emoji: emoji, comment: reaction.comment)
-                        reactionComment = ""
+                        selectedTagIcon = icon
                         DuetHaptics.tap()
                     } label: {
-                        Text(emoji)
-                            .font(.title3)
-                            .frame(width: 40, height: 40)
-                            .background(Circle().fill(DuetTheme.surfaceElevated))
+                        Image(systemName: icon)
+                            .font(.caption)
+                            .foregroundStyle(active ? DuetTheme.canvas : DuetTheme.textSecondary)
+                            .frame(width: 34, height: 34)
+                            .background(Circle().fill(active ? Color.white : DuetTheme.surfaceElevated))
                     }
                 }
             }
 
-            TextField("Optional comment before tapping an emoji...", text: $reactionComment)
-                .font(.caption)
-                .padding(10)
-                .background(RoundedRectangle(cornerRadius: 10).fill(DuetTheme.surfaceElevated))
+            HStack(spacing: 8) {
+                TextField("Leave a note for your partner...", text: $noteDraft)
+                    .font(.caption)
+                    .padding(10)
+                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(DuetTheme.surfaceElevated))
+
+                Button("Post") {
+                    let clean = noteDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let reaction = PartnerReaction(
+                        partner: model.profile.activeUserRole,
+                        iconName: selectedTagIcon,
+                        comment: clean.isEmpty ? nil : clean
+                    )
+                    tx.reactions.append(reaction)
+                    model.addReaction(transactionId: tx.id, iconName: selectedTagIcon, comment: reaction.comment)
+                    noteDraft = ""
+                    DuetHaptics.tap()
+                }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(DuetTheme.canvas)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 9)
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white))
+            }
 
             ForEach(tx.reactions) { r in
                 let partner = model.profile.partner(for: r.partner)
                 HStack(spacing: 8) {
-                    Text(r.emoji)
-                    Text(partner.name)
-                        .font(.caption.weight(.bold))
+                    Image(systemName: r.iconName)
+                        .font(.caption2)
                         .foregroundStyle(Color(hex: partner.accentHex))
+                    Text(partner.name)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(DuetTheme.textPrimary)
                     if let comment = r.comment {
                         Text(comment)
                             .font(.caption)

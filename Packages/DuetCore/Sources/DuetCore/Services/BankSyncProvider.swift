@@ -4,14 +4,14 @@ import Foundation
 public struct SupportedInstitution: Identifiable, Hashable, Sendable {
     public let id: String
     public let name: String
-    public let emoji: String
+    public let iconName: String
     public let accentHex: String
     public let accountPreview: String
 
-    public init(id: String, name: String, emoji: String, accentHex: String, accountPreview: String) {
+    public init(id: String, name: String, iconName: String, accentHex: String, accountPreview: String) {
         self.id = id
         self.name = name
-        self.emoji = emoji
+        self.iconName = iconName
         self.accentHex = accentHex
         self.accountPreview = accountPreview
     }
@@ -67,11 +67,11 @@ public struct DemoPlaidSyncProvider: BankSyncProvider {
     public init() {}
 
     public let availableInstitutions: [SupportedInstitution] = [
-        SupportedInstitution(id: "chase", name: "Chase", emoji: "🏦", accentHex: "#3B82F6", accountPreview: "Total Checking & Sapphire"),
-        SupportedInstitution(id: "amex", name: "American Express", emoji: "💳", accentHex: "#F59E0B", accountPreview: "Amex Gold Card"),
-        SupportedInstitution(id: "sofi", name: "SoFi", emoji: "✨", accentHex: "#34F5C5", accountPreview: "High-Yield Savings (4.3% APY)"),
-        SupportedInstitution(id: "fidelity", name: "Fidelity", emoji: "📈", accentHex: "#22C55E", accountPreview: "Individual Brokerage"),
-        SupportedInstitution(id: "bilt", name: "Bilt Rewards", emoji: "🏠", accentHex: "#E2E8F0", accountPreview: "Bilt Mastercard")
+        SupportedInstitution(id: "chase", name: "Chase", iconName: "building.columns", accentHex: "#60A5FA", accountPreview: "Total Checking & Sapphire"),
+        SupportedInstitution(id: "amex", name: "American Express", iconName: "creditcard", accentHex: "#FBBF24", accountPreview: "Amex Gold Card"),
+        SupportedInstitution(id: "sofi", name: "SoFi", iconName: "banknote", accentHex: "#34D399", accountPreview: "High-Yield Savings (4.3% APY)"),
+        SupportedInstitution(id: "fidelity", name: "Fidelity", iconName: "chart.line.uptrend.xyaxis", accentHex: "#4ADE80", accountPreview: "Individual Brokerage"),
+        SupportedInstitution(id: "bilt", name: "Bilt Rewards", iconName: "house", accentHex: "#D4D4D8", accountPreview: "Bilt Mastercard")
     ]
 
     public func simulateConnection(

@@ -2,8 +2,8 @@ import SwiftUI
 import Charts
 import DuetCore
 
-/// Monarch & Copilot-inspired Wealth / Accounts hub with Net Worth chart,
-/// credit utilization monitor, manual account management, investments portfolio, and Plaid-ready sync.
+/// Wealth & Accounts hub with Net Worth chart, credit utilization monitor,
+/// manual account management, investments portfolio, and Plaid-ready sync.
 struct AccountsView: View {
     @Environment(DuetAppModel.self) private var model
 
@@ -35,7 +35,7 @@ struct AccountsView: View {
     var body: some View {
         NavigationStack {
             ScrollView(showsIndicators: false) {
-                VStack(spacing: 16) {
+                VStack(spacing: 14) {
                     HStack {
                         LensSwitcherPill(
                             lens: Binding(get: { model.activeLens }, set: { model.activeLens = $0 }),
@@ -49,48 +49,47 @@ struct AccountsView: View {
                     investmentsTeaserCard
 
                     if !cashAccounts.isEmpty {
-                        accountGroupSection(title: "CASH & HYSA", accounts: cashAccounts, tint: DuetTheme.mint)
+                        accountGroupSection(title: "Cash & Savings", accounts: cashAccounts, tint: DuetTheme.mint)
                     }
                     if !creditAccounts.isEmpty {
-                        accountGroupSection(title: "CREDIT CARDS", accounts: creditAccounts, tint: DuetTheme.coral)
+                        accountGroupSection(title: "Credit Cards", accounts: creditAccounts, tint: DuetTheme.coral)
                     }
                     if !investmentAccounts.isEmpty {
-                        accountGroupSection(title: "INVESTMENTS & CRYPTO", accounts: investmentAccounts, tint: DuetTheme.lilac)
+                        accountGroupSection(title: "Investments & Crypto", accounts: investmentAccounts, tint: DuetTheme.lilac)
                     }
                     if !loanAndAssetAccounts.isEmpty {
-                        accountGroupSection(title: "LOANS & PROPERTY", accounts: loanAndAssetAccounts, tint: DuetTheme.amber)
+                        accountGroupSection(title: "Loans & Property", accounts: loanAndAssetAccounts, tint: DuetTheme.amber)
                     }
 
-                    // Manual & Plaid-ready actions
-                    HStack(spacing: 12) {
+                    HStack(spacing: 10) {
                         Button {
                             showAddAccount = true
                         } label: {
-                            Label("Add Manual Account", systemImage: "plus.circle.fill")
-                                .font(.subheadline.weight(.bold))
+                            Label("Add Account", systemImage: "plus")
+                                .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(DuetTheme.canvas)
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 13)
-                                .background(RoundedRectangle(cornerRadius: 14).fill(DuetTheme.mint))
+                                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white))
                         }
 
                         Button {
                             showBankSync = true
                         } label: {
-                            Label("Bank Sync", systemImage: "link.circle.fill")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(DuetTheme.cyan)
+                            Label("Import & Sync", systemImage: "arrow.triangle.2.circlepath")
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(DuetTheme.textPrimary)
                                 .padding(.horizontal, 16)
                                 .padding(.vertical, 13)
                                 .background(
-                                    RoundedRectangle(cornerRadius: 14)
-                                        .fill(DuetTheme.cyan.opacity(0.14))
-                                        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(DuetTheme.cyan.opacity(0.3), lineWidth: 1))
+                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                        .fill(DuetTheme.surface)
+                                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(DuetTheme.borderSubtle, lineWidth: 0.75))
                                 )
                         }
                     }
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, 18)
                 .padding(.bottom, 32)
             }
             .background(DuetTheme.canvas.ignoresSafeArea())
@@ -101,8 +100,9 @@ struct AccountsView: View {
                     Button {
                         showAddAccount = true
                     } label: {
-                        Image(systemName: "plus.circle.fill")
-                            .foregroundStyle(DuetTheme.mint)
+                        Image(systemName: "plus")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(DuetTheme.textPrimary)
                     }
                 }
             }
@@ -139,21 +139,20 @@ struct AccountsView: View {
         return VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("NET WORTH")
-                        .font(.caption2.weight(.bold))
-                        .tracking(1.1)
-                        .foregroundStyle(DuetTheme.textMuted)
+                    SectionLabel("Net Worth")
                     Text(model.formatWhole(nw.netWorth))
-                        .font(.system(size: 34, weight: .black, design: .rounded))
+                        .font(.system(size: 34, weight: .bold))
+                        .tracking(-0.8)
                         .monospacedDigit()
                         .foregroundStyle(DuetTheme.textPrimary)
                 }
                 Spacer()
                 VStack(alignment: .trailing, spacing: 2) {
                     Text(model.formatWhole(delta, showSign: true))
-                        .font(.subheadline.weight(.bold))
+                        .font(.subheadline.weight(.semibold))
+                        .monospacedDigit()
                         .foregroundStyle(delta >= 0 ? DuetTheme.mint : DuetTheme.coral)
-                    Text("past 6 months")
+                    Text("6 months")
                         .font(.caption2)
                         .foregroundStyle(DuetTheme.textMuted)
                 }
@@ -166,7 +165,7 @@ struct AccountsView: View {
                 )
                 .foregroundStyle(
                     LinearGradient(
-                        colors: [DuetTheme.mint.opacity(0.28), .clear],
+                        colors: [Color.white.opacity(0.14), .clear],
                         startPoint: .top,
                         endPoint: .bottom
                     )
@@ -175,44 +174,45 @@ struct AccountsView: View {
                     x: .value("Date", pt.date),
                     y: .value("Net Worth", NSDecimalNumber(decimal: pt.netWorth).doubleValue)
                 )
-                .foregroundStyle(DuetTheme.partnerGradient)
-                .lineStyle(StrokeStyle(lineWidth: 2.8, lineCap: .round))
+                .foregroundStyle(Color.white.opacity(0.9))
+                .lineStyle(StrokeStyle(lineWidth: 2.2, lineCap: .round))
             }
             .chartXAxis {
-                AxisMarks(values: .stride(by: .month)) { val in
+                AxisMarks(values: .stride(by: .month)) { _ in
                     AxisValueLabel(format: .dateTime.month(.abbreviated))
                         .foregroundStyle(DuetTheme.textMuted)
                 }
             }
             .chartYAxis(.hidden)
-            .frame(height: 120)
+            .frame(height: 112)
 
-            HStack(spacing: 12) {
-                statBox(label: "Assets", value: model.formatWhole(nw.totalAssets), color: DuetTheme.mint)
-                statBox(label: "Liabilities", value: model.formatWhole(nw.totalLiabilities), color: DuetTheme.coral)
-                statBox(
+            HStack(spacing: 0) {
+                statColumn(label: "Assets", value: model.formatWhole(nw.totalAssets), color: DuetTheme.textPrimary)
+                Divider().frame(height: 26).overlay(DuetTheme.separator)
+                statColumn(label: "Liabilities", value: model.formatWhole(nw.totalLiabilities), color: DuetTheme.coral)
+                Divider().frame(height: 26).overlay(DuetTheme.separator)
+                statColumn(
                     label: "Credit Util.",
                     value: CurrencyFormatter.formatPercent(nw.overallCreditUtilization * 100, decimals: 0),
-                    color: nw.overallCreditUtilization < 0.30 ? DuetTheme.cyan : DuetTheme.amber
+                    color: nw.overallCreditUtilization < 0.30 ? DuetTheme.mint : DuetTheme.amber
                 )
             }
         }
-        .duetCard(glow: DuetTheme.mint)
+        .duetCard()
     }
 
-    private func statBox(label: String, value: String, color: Color) -> some View {
+    private func statColumn(label: String, value: String, color: Color) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(label)
                 .font(.caption2)
                 .foregroundStyle(DuetTheme.textMuted)
             Text(value)
-                .font(.subheadline.weight(.bold))
+                .font(.subheadline.weight(.semibold))
                 .monospacedDigit()
                 .foregroundStyle(color)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(10)
-        .background(RoundedRectangle(cornerRadius: 12).fill(DuetTheme.surfaceElevated))
+        .padding(.horizontal, 8)
     }
 
     // MARK: - Investments Portfolio Teaser
@@ -223,34 +223,31 @@ struct AccountsView: View {
             showInvestments = true
             DuetHaptics.tap()
         } label: {
-            HStack(spacing: 14) {
-                Text("📈")
-                    .font(.title2)
-                    .frame(width: 44, height: 44)
-                    .background(Circle().fill(DuetTheme.lilac.opacity(0.18)))
+            HStack(spacing: 12) {
+                SymbolBadge(systemName: "chart.line.uptrend.xyaxis", tint: DuetTheme.lilac, size: 38)
 
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text("Investments & Holdings")
-                        .font(.subheadline.weight(.bold))
+                        .font(.subheadline.weight(.semibold))
                         .foregroundStyle(DuetTheme.textPrimary)
-                    Text("\(port.holdings.count) holdings • \(CurrencyFormatter.formatPercent(port.unrealizedReturnPercent, showSign: true)) total return")
+                    Text("\(port.holdings.count) holdings · \(CurrencyFormatter.formatPercent(port.unrealizedReturnPercent, showSign: true)) return")
                         .font(.caption)
                         .foregroundStyle(port.unrealizedGain >= 0 ? DuetTheme.mint : DuetTheme.coral)
                 }
 
                 Spacer()
 
-                VStack(alignment: .trailing, spacing: 2) {
+                HStack(spacing: 6) {
                     Text(model.formatWhole(port.totalValue))
-                        .font(.subheadline.weight(.bold))
+                        .font(.subheadline.weight(.semibold))
                         .monospacedDigit()
                         .foregroundStyle(DuetTheme.textPrimary)
                     Image(systemName: "chevron.right")
-                        .font(.caption2.weight(.bold))
+                        .font(.caption2.weight(.semibold))
                         .foregroundStyle(DuetTheme.textMuted)
                 }
             }
-            .duetCard(glow: DuetTheme.lilac, padding: 14)
+            .duetCard(padding: 14)
         }
         .buttonStyle(.plain)
     }
@@ -262,31 +259,28 @@ struct AccountsView: View {
 
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text(title)
-                    .font(.caption2.weight(.bold))
-                    .tracking(1.1)
-                    .foregroundStyle(DuetTheme.textMuted)
+                SectionLabel(title)
                 Spacer()
                 Text(model.formatWhole(groupTotal))
-                    .font(.caption.weight(.bold))
+                    .font(.caption.weight(.semibold))
                     .monospacedDigit()
-                    .foregroundStyle(tint)
+                    .foregroundStyle(DuetTheme.textSecondary)
             }
 
-            ForEach(accounts) { acct in
+            ForEach(Array(accounts.enumerated()), id: \.element.id) { idx, acct in
+                if idx > 0 {
+                    Divider().overlay(DuetTheme.separator)
+                }
                 Button {
                     selectedAccount = acct
                 } label: {
                     HStack(spacing: 12) {
-                        Text(acct.type.emoji)
-                            .font(.title3)
-                            .frame(width: 38, height: 38)
-                            .background(Circle().fill(tint.opacity(0.15)))
+                        SymbolBadge(systemName: acct.type.iconName, tint: tint, size: 36)
 
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 6) {
                                 Text(acct.name)
-                                    .font(.subheadline.weight(.semibold))
+                                    .font(.subheadline.weight(.medium))
                                     .foregroundStyle(DuetTheme.textPrimary)
                                 if let mask = acct.mask, !mask.isEmpty {
                                     Text("••\(mask)")
@@ -294,28 +288,22 @@ struct AccountsView: View {
                                         .foregroundStyle(DuetTheme.textMuted)
                                 }
                             }
-                            HStack(spacing: 6) {
-                                Text(acct.institution)
-                                    .font(.caption2)
-                                    .foregroundStyle(DuetTheme.textSecondary)
-                                Text("•").foregroundStyle(DuetTheme.textMuted)
-                                Text(acct.ownership.displayName(for: model.profile))
-                                    .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(DuetTheme.cyan)
-                            }
+                            Text("\(acct.institution) · \(acct.ownership.displayName(for: model.profile))")
+                                .font(.caption2)
+                                .foregroundStyle(DuetTheme.textSecondary)
                         }
 
                         Spacer()
 
                         VStack(alignment: .trailing, spacing: 2) {
                             Text(model.formatCurrency(acct.balance))
-                                .font(.subheadline.weight(.bold))
+                                .font(.subheadline.weight(.semibold))
                                 .monospacedDigit()
                                 .foregroundStyle(acct.type.isLiability ? DuetTheme.coral : DuetTheme.textPrimary)
                             if let util = acct.creditUtilization {
-                                Text("\(Int(util * 100))% used")
+                                Text("\(Int(util * 100))% utilized")
                                     .font(.caption2)
-                                    .foregroundStyle(util < 0.30 ? DuetTheme.mint : DuetTheme.amber)
+                                    .foregroundStyle(util < 0.30 ? DuetTheme.textMuted : DuetTheme.amber)
                             }
                         }
                     }

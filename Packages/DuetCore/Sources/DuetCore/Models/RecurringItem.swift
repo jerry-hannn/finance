@@ -36,7 +36,7 @@ public enum RecurrenceFrequency: String, Codable, Hashable, CaseIterable, Sendab
 public struct RecurringItem: Codable, Hashable, Identifiable, Sendable {
     public var id: UUID
     public var name: String
-    public var emoji: String
+    public var iconName: String
     public var amount: Decimal
     public var frequency: RecurrenceFrequency
     public var nextDueDate: Date
@@ -51,7 +51,7 @@ public struct RecurringItem: Codable, Hashable, Identifiable, Sendable {
     public init(
         id: UUID = UUID(),
         name: String,
-        emoji: String = "🔁",
+        iconName: String = "repeat",
         amount: Decimal,
         frequency: RecurrenceFrequency = .monthly,
         nextDueDate: Date,
@@ -65,7 +65,7 @@ public struct RecurringItem: Codable, Hashable, Identifiable, Sendable {
     ) {
         self.id = id
         self.name = name
-        self.emoji = emoji
+        self.iconName = iconName
         self.amount = abs(amount)
         self.frequency = frequency
         self.nextDueDate = nextDueDate

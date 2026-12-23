@@ -18,12 +18,9 @@ struct SettleUpSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 18) {
+                VStack(spacing: 16) {
                     VStack(spacing: 12) {
-                        Text("WHO PAID WHOM?")
-                            .font(.caption2.weight(.bold))
-                            .tracking(1.1)
-                            .foregroundStyle(DuetTheme.textMuted)
+                        SectionLabel("Direction")
 
                         HStack(spacing: 12) {
                             PartnerChip(partner: model.profile.partner(for: fromPartner))
@@ -31,9 +28,11 @@ struct SettleUpSheet: View {
                                 withAnimation { fromPartner = toPartner }
                                 DuetHaptics.tap()
                             } label: {
-                                Image(systemName: "arrow.left.arrow.right.circle.fill")
-                                    .font(.title2)
-                                    .foregroundStyle(DuetTheme.mint)
+                                Image(systemName: "arrow.left.arrow.right")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(DuetTheme.textPrimary)
+                                    .frame(width: 34, height: 34)
+                                    .background(Circle().fill(DuetTheme.surfaceElevated))
                             }
                             PartnerChip(partner: model.profile.partner(for: toPartner))
                         }
@@ -42,42 +41,40 @@ struct SettleUpSheet: View {
                     .duetCard()
 
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("AMOUNT")
-                            .font(.caption2.weight(.bold))
-                            .tracking(1.1)
-                            .foregroundStyle(DuetTheme.textMuted)
+                        SectionLabel("Amount")
 
-                        HStack {
+                        HStack(alignment: .firstTextBaseline, spacing: 4) {
                             Text("$")
-                                .font(.system(size: 32, weight: .bold, design: .rounded))
-                                .foregroundStyle(DuetTheme.mint)
+                                .font(.system(size: 30, weight: .semibold))
+                                .foregroundStyle(DuetTheme.textSecondary)
                             TextField("0.00", text: $amountText)
-                                .font(.system(size: 36, weight: .black, design: .rounded))
+                                .font(.system(size: 36, weight: .bold))
                                 .keyboardType(.decimalPad)
+                                .monospacedDigit()
                                 .foregroundStyle(DuetTheme.textPrimary)
                         }
 
                         if !model.balanceSummary.isAllSquare {
                             HStack(spacing: 8) {
-                                Button("Full Tab (\(model.formatCurrency(model.balanceSummary.amountOwed)))") {
+                                Button("Full Balance (\(model.formatCurrency(model.balanceSummary.amountOwed)))") {
                                     amountText = "\(model.balanceSummary.amountOwed)"
                                     if let debtor = model.balanceSummary.debtor {
                                         fromPartner = debtor
                                     }
                                     DuetHaptics.tap()
                                 }
-                                .font(.caption.weight(.bold))
+                                .font(.caption.weight(.semibold))
                                 .foregroundStyle(DuetTheme.canvas)
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 6)
-                                .background(Capsule().fill(DuetTheme.mint))
+                                .background(Capsule().fill(Color.white))
 
                                 Button("Half") {
                                     let half = CurrencyFormatter.roundCents(model.balanceSummary.amountOwed / 2)
                                     amountText = "\(half)"
                                     DuetHaptics.tap()
                                 }
-                                .font(.caption.weight(.semibold))
+                                .font(.caption.weight(.medium))
                                 .foregroundStyle(DuetTheme.textPrimary)
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 6)
@@ -88,12 +85,9 @@ struct SettleUpSheet: View {
                     .duetCard()
 
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("PAYMENT METHOD")
-                            .font(.caption2.weight(.bold))
-                            .tracking(1.1)
-                            .foregroundStyle(DuetTheme.textMuted)
+                        SectionLabel("Payment Method")
 
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 105), spacing: 8)], spacing: 8) {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 8)], spacing: 8) {
                             ForEach(SettlementMethod.allCases) { rail in
                                 let selected = (method == rail)
                                 Button {
@@ -101,14 +95,15 @@ struct SettleUpSheet: View {
                                     DuetHaptics.tap()
                                 } label: {
                                     HStack(spacing: 6) {
-                                        Text(rail.emoji)
+                                        Image(systemName: rail.iconName)
+                                            .font(.caption)
                                         Text(rail.rawValue)
-                                            .font(.caption.weight(.semibold))
+                                            .font(.caption.weight(.medium))
                                     }
                                     .foregroundStyle(selected ? DuetTheme.canvas : DuetTheme.textPrimary)
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 10)
-                                    .background(RoundedRectangle(cornerRadius: 12).fill(selected ? DuetTheme.mint : DuetTheme.surfaceElevated))
+                                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(selected ? Color.white : DuetTheme.surfaceElevated))
                                 }
                             }
                         }
@@ -116,25 +111,22 @@ struct SettleUpSheet: View {
                     .duetCard()
 
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("NOTE (OPTIONAL)")
-                            .font(.caption2.weight(.bold))
-                            .tracking(1.1)
-                            .foregroundStyle(DuetTheme.textMuted)
-                        TextField("e.g. Monthly groceries & rent settle-up ✨", text: $note)
-                            .padding(12)
-                            .background(RoundedRectangle(cornerRadius: 12).fill(DuetTheme.surfaceElevated))
+                        SectionLabel("Note (Optional)")
+                        TextField("Monthly groceries & rent", text: $note)
+                            .padding(11)
+                            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(DuetTheme.surfaceElevated))
                     }
                     .duetCard()
 
                     Button {
                         saveSettlement()
                     } label: {
-                        Text("Record Settlement 💸")
-                            .font(.headline.weight(.bold))
+                        Text("Record Settlement")
+                            .font(.subheadline.weight(.semibold))
                             .foregroundStyle(DuetTheme.canvas)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 15)
-                            .background(RoundedRectangle(cornerRadius: 16).fill(DuetTheme.mint))
+                            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white))
                     }
                     .disabled((Decimal(string: amountText) ?? 0) <= 0)
                 }

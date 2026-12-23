@@ -7,7 +7,7 @@ public enum PartnerRole: String, Codable, Hashable, CaseIterable, Sendable {
 }
 
 /// View lens allowing the entire app to pivot between combined household ("Ours")
-/// and each individual partner ("Yours" / "Mine").
+/// and each individual partner.
 public enum HouseholdLens: String, Codable, Hashable, CaseIterable, Sendable, Identifiable {
     case ours
     case partnerA
@@ -29,7 +29,8 @@ public struct Partner: Codable, Hashable, Identifiable, Sendable {
     public var id: UUID
     public var role: PartnerRole
     public var name: String
-    public var emoji: String
+    /// Short 1-2 character monogram shown in partner badges (derived from name if omitted).
+    public var initials: String
     public var accentHex: String
     public var monthlyNetIncome: Decimal
     public var venmoHandle: String?
@@ -38,7 +39,7 @@ public struct Partner: Codable, Hashable, Identifiable, Sendable {
         id: UUID = UUID(),
         role: PartnerRole,
         name: String,
-        emoji: String,
+        initials: String? = nil,
         accentHex: String,
         monthlyNetIncome: Decimal,
         venmoHandle: String? = nil
@@ -46,7 +47,9 @@ public struct Partner: Codable, Hashable, Identifiable, Sendable {
         self.id = id
         self.role = role
         self.name = name
-        self.emoji = emoji
+        let fallback = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(1)).uppercased()
+        let cleaned = initials?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() ?? ""
+        self.initials = cleaned.isEmpty ? (fallback.isEmpty ? "P" : fallback) : String(cleaned.prefix(2))
         self.accentHex = accentHex
         self.monthlyNetIncome = max(0, monthlyNetIncome)
         self.venmoHandle = venmoHandle
@@ -69,16 +72,16 @@ public struct CoupleProfile: Codable, Hashable, Sendable {
         partnerA: Partner = Partner(
             role: .partnerA,
             name: "Alex",
-            emoji: "🧢",
-            accentHex: "#34F5C5",
+            initials: "A",
+            accentHex: "#34D399",
             monthlyNetIncome: 5800,
             venmoHandle: "@alex-k"
         ),
         partnerB: Partner = Partner(
             role: .partnerB,
             name: "Maya",
-            emoji: "✨",
-            accentHex: "#B58CFF",
+            initials: "M",
+            accentHex: "#A78BFA",
             monthlyNetIncome: 4200,
             venmoHandle: "@maya-lin"
         ),

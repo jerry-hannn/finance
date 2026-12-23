@@ -1,7 +1,7 @@
 import SwiftUI
 import DuetCore
 
-/// Interactive 5-slide "Spotify Wrapped meets Monthly Finance Review" Money Date experience for couples.
+/// Editorial 5-slide monthly couple review ("Money Date") inspired by Apple Card & Opal.
 struct MoneyDateView: View {
     @Environment(DuetAppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -17,54 +17,55 @@ struct MoneyDateView: View {
         ZStack {
             slideBackground(for: currentSlide)
                 .ignoresSafeArea()
-                .animation(.easeInOut(duration: 0.45), value: currentSlide)
+                .animation(.easeInOut(duration: 0.35), value: currentSlide)
 
             VStack(spacing: 16) {
-                // Instagram/Spotify story progress bars
-                HStack(spacing: 6) {
+                // Segmented progress indicator
+                HStack(spacing: 5) {
                     ForEach(0..<slideCount, id: \.self) { idx in
                         Capsule()
-                            .fill(idx <= currentSlide ? Color.white : Color.white.opacity(0.25))
-                            .frame(height: 3.5)
+                            .fill(idx <= currentSlide ? Color.white : Color.white.opacity(0.18))
+                            .frame(height: 2.5)
                     }
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, 18)
                 .padding(.top, 12)
 
                 HStack {
-                    Text("✨ MONEY DATE • \(report.month.displayTitle.uppercased())")
-                        .font(.caption.weight(.bold))
-                        .tracking(1.1)
-                        .foregroundStyle(Color.white.opacity(0.8))
+                    Text("MONEY DATE · \(report.month.displayTitle.uppercased())")
+                        .font(.system(size: 11, weight: .semibold))
+                        .tracking(1.0)
+                        .foregroundStyle(DuetTheme.textSecondary)
                     Spacer()
                     Button {
                         dismiss()
                     } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.title2)
-                            .foregroundStyle(Color.white.opacity(0.75))
+                        Image(systemName: "xmark")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(DuetTheme.textPrimary)
+                            .frame(width: 30, height: 30)
+                            .background(Circle().fill(Color.white.opacity(0.1)))
                     }
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, 18)
 
                 TabView(selection: $currentSlide) {
-                    slideOneVibeScore.tag(0)
-                    slideTwoCashflowGlowUp.tag(1)
-                    slideThreeSharedMoments.tag(2)
-                    slideFourSettleUpAndInsights.tag(3)
-                    slideFivePromptAndGoals.tag(4)
+                    slideOneSyncScore.tag(0)
+                    slideTwoNetWorthAndCashflow.tag(1)
+                    slideThreeSharedSpending.tag(2)
+                    slideFourHighlights.tag(3)
+                    slideFiveConversationPrompt.tag(4)
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
 
-                // Bottom navigation bar
                 HStack {
                     if currentSlide > 0 {
                         Button("Back") {
                             withAnimation { currentSlide -= 1 }
                             DuetHaptics.tap()
                         }
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Color.white.opacity(0.8))
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(DuetTheme.textSecondary)
                     } else {
                         Spacer().frame(width: 44)
                     }
@@ -79,11 +80,11 @@ struct MoneyDateView: View {
                             dismiss()
                         }
                     } label: {
-                        Text(currentSlide < slideCount - 1 ? "Next →" : "Finish Money Date ✨")
-                            .font(.headline.weight(.bold))
+                        Text(currentSlide < slideCount - 1 ? "Next" : "Done")
+                            .font(.subheadline.weight(.semibold))
                             .foregroundStyle(DuetTheme.canvas)
-                            .padding(.horizontal, 24)
-                            .padding(.vertical, 13)
+                            .padding(.horizontal, 26)
+                            .padding(.vertical, 12)
                             .background(Capsule().fill(Color.white))
                     }
                 }
@@ -96,167 +97,177 @@ struct MoneyDateView: View {
     private func slideBackground(for idx: Int) -> LinearGradient {
         switch idx {
         case 0:
-            return LinearGradient(colors: [Color(hex: "#0F172A"), Color(hex: "#311647"), Color(hex: "#0D2B2A")], startPoint: .topLeading, endPoint: .bottomTrailing)
+            return LinearGradient(colors: [Color(hex: "#0D0F14"), Color(hex: "#09090B")], startPoint: .top, endPoint: .bottom)
         case 1:
-            return LinearGradient(colors: [Color(hex: "#0A1F21"), Color(hex: "#123836"), Color(hex: "#10172A")], startPoint: .topLeading, endPoint: .bottomTrailing)
+            return LinearGradient(colors: [Color(hex: "#0B1412"), Color(hex: "#09090B")], startPoint: .top, endPoint: .bottom)
         case 2:
-            return LinearGradient(colors: [Color(hex: "#2D1225"), Color(hex: "#3B1739"), Color(hex: "#131620")], startPoint: .topLeading, endPoint: .bottomTrailing)
+            return LinearGradient(colors: [Color(hex: "#141018"), Color(hex: "#09090B")], startPoint: .top, endPoint: .bottom)
         case 3:
-            return LinearGradient(colors: [Color(hex: "#131C3A"), Color(hex: "#1E1B4B"), Color(hex: "#0F172A")], startPoint: .topLeading, endPoint: .bottomTrailing)
+            return LinearGradient(colors: [Color(hex: "#0E131A"), Color(hex: "#09090B")], startPoint: .top, endPoint: .bottom)
         default:
-            return LinearGradient(colors: [Color(hex: "#0B2428"), Color(hex: "#241942"), Color(hex: "#090B10")], startPoint: .topLeading, endPoint: .bottomTrailing)
+            return LinearGradient(colors: [Color(hex: "#121216"), Color(hex: "#09090B")], startPoint: .top, endPoint: .bottom)
         }
     }
 
-    // MARK: - Slide 1: Couple Vibe Score
+    // MARK: - Slide 1: Sync Score
 
-    private var slideOneVibeScore: some View {
-        VStack(spacing: 22) {
+    private var slideOneSyncScore: some View {
+        VStack(spacing: 24) {
             Spacer()
-            Text("\(model.profile.partnerA.emoji)  +  \(model.profile.partnerB.emoji)")
-                .font(.system(size: 46))
+
+            HStack(spacing: -8) {
+                PartnerAvatar(partner: model.profile.partnerA, size: 42)
+                PartnerAvatar(partner: model.profile.partnerB, size: 42)
+            }
 
             ZStack {
                 ProgressRingView(
                     progress: Double(report.vibeScore) / 100.0,
                     color: DuetTheme.mint,
-                    lineWidth: 14,
-                    size: 168
+                    lineWidth: 10,
+                    size: 164
                 )
                 VStack(spacing: 2) {
                     Text("\(report.vibeScore)")
-                        .font(.system(size: 56, weight: .black, design: .rounded))
+                        .font(.system(size: 52, weight: .bold))
+                        .tracking(-1)
+                        .monospacedDigit()
                         .foregroundStyle(.white)
-                    Text("VIBE SCORE")
-                        .font(.caption2.weight(.bold))
-                        .tracking(1.3)
-                        .foregroundStyle(DuetTheme.mint)
+                    SectionLabel("Sync Score")
                 }
             }
 
             VStack(spacing: 8) {
                 Text(report.vibeTitle)
-                    .font(.title.weight(.black))
+                    .font(.title.weight(.bold))
                     .foregroundStyle(.white)
                     .multilineTextAlignment(.center)
                 Text(report.vibeSubtitle)
                     .font(.subheadline)
-                    .foregroundStyle(Color.white.opacity(0.8))
+                    .foregroundStyle(DuetTheme.textSecondary)
                     .multilineTextAlignment(.center)
-                    .padding(.horizontal, 28)
+                    .padding(.horizontal, 30)
             }
             Spacer()
         }
     }
 
-    // MARK: - Slide 2: Cashflow & Net Worth Glow-Up
+    // MARK: - Slide 2: Net Worth & Cashflow
 
-    private var slideTwoCashflowGlowUp: some View {
+    private var slideTwoNetWorthAndCashflow: some View {
         VStack(spacing: 20) {
             Spacer()
-            Text("NET WORTH & CASHFLOW")
-                .font(.caption.weight(.bold))
-                .tracking(1.3)
-                .foregroundStyle(DuetTheme.mint)
+            SectionLabel("Net Worth & Cashflow")
 
             Text(model.formatWhole(report.netWorthEnd))
-                .font(.system(size: 48, weight: .black, design: .rounded))
+                .font(.system(size: 46, weight: .bold))
+                .tracking(-1)
                 .monospacedDigit()
                 .foregroundStyle(.white)
 
-            Text("\(model.formatWhole(report.netWorthDelta, showSign: true)) this month 📈")
-                .font(.headline.weight(.bold))
+            Text("\(model.formatWhole(report.netWorthDelta, showSign: true)) this month")
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(report.netWorthDelta >= 0 ? DuetTheme.mint : DuetTheme.coral)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 6)
-                .background(Capsule().fill(Color.white.opacity(0.12)))
+                .background(Capsule().fill((report.netWorthDelta >= 0 ? DuetTheme.mint : DuetTheme.coral).opacity(0.14)))
 
-            HStack(spacing: 12) {
-                wrappedMetricBox(title: "Saved", value: model.formatWhole(report.netSaved), accent: DuetTheme.mint)
-                wrappedMetricBox(title: "Savings Rate", value: CurrencyFormatter.formatPercent(report.savingsRatePercent, decimals: 0), accent: DuetTheme.cyan)
-                wrappedMetricBox(title: "No-Spend Days", value: "\(report.noSpendDays) 🔥", accent: DuetTheme.amber)
+            HStack(spacing: 10) {
+                metricBox(title: "Saved", value: model.formatWhole(report.netSaved), accent: DuetTheme.mint)
+                metricBox(title: "Savings Rate", value: CurrencyFormatter.formatPercent(report.savingsRatePercent, decimals: 0), accent: DuetTheme.textPrimary)
+                metricBox(title: "No-Spend Days", value: "\(report.noSpendDays)", accent: DuetTheme.textPrimary)
             }
             .padding(.horizontal, 20)
             Spacer()
         }
     }
 
-    // MARK: - Slide 3: Shared Moments & Top Splurge
+    // MARK: - Slide 3: Shared Spending
 
-    private var slideThreeSharedMoments: some View {
+    private var slideThreeSharedSpending: some View {
         VStack(spacing: 20) {
             Spacer()
-            Text("YOUR SHARED ERA")
-                .font(.caption.weight(.bold))
-                .tracking(1.3)
-                .foregroundStyle(DuetTheme.coral)
+            SectionLabel("Shared Spending")
 
             Text(model.formatWhole(report.sharedSpendTotal))
-                .font(.system(size: 46, weight: .black, design: .rounded))
+                .font(.system(size: 44, weight: .bold))
+                .tracking(-0.8)
+                .monospacedDigit()
                 .foregroundStyle(.white)
-            Text("spent on life together this month")
+            Text("across shared expenses in \(report.month.shortTitle)")
                 .font(.subheadline)
-                .foregroundStyle(Color.white.opacity(0.8))
+                .foregroundStyle(DuetTheme.textSecondary)
 
             if let topCat = report.topCategory {
-                VStack(spacing: 6) {
-                    Text("\(topCat.emoji) Top Category: \(topCat.name)")
-                        .font(.headline.weight(.bold))
-                        .foregroundStyle(.white)
+                HStack(spacing: 12) {
+                    CategoryBadge(category: topCat, size: 40)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Top Category")
+                            .font(.caption2)
+                            .foregroundStyle(DuetTheme.textMuted)
+                        Text(topCat.name)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.white)
+                    }
+                    Spacer()
                     Text(model.formatCurrency(report.topCategoryAmount))
-                        .font(.title3.weight(.black))
-                        .foregroundStyle(DuetTheme.amber)
+                        .font(.subheadline.weight(.semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(.white)
                 }
-                .padding(18)
-                .frame(maxWidth: .infinity)
-                .background(RoundedRectangle(cornerRadius: 20).fill(Color.white.opacity(0.09)))
-                .padding(.horizontal, 24)
+                .duetCard(padding: 14)
+                .padding(.horizontal, 20)
             }
 
             if let splurge = report.biggestSplurge {
-                VStack(spacing: 4) {
-                    Text("✨ Biggest Fun Splurge")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(DuetTheme.coral)
-                    Text("\(splurge.merchant) — \(model.formatCurrency(splurge.amount))")
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(.white)
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Largest Discretionary Expense")
+                            .font(.caption2)
+                            .foregroundStyle(DuetTheme.textMuted)
+                        Text(splurge.merchant)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.white)
+                    }
+                    Spacer()
+                    Text(model.formatCurrency(splurge.amount))
+                        .font(.subheadline.weight(.semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(DuetTheme.textSecondary)
                 }
-                .padding(14)
-                .frame(maxWidth: .infinity)
-                .background(RoundedRectangle(cornerRadius: 16).fill(Color.white.opacity(0.08)))
-                .padding(.horizontal, 24)
+                .duetCard(padding: 14)
+                .padding(.horizontal, 20)
             }
             Spacer()
         }
     }
 
-    // MARK: - Slide 4: Insights & Tab Check
+    // MARK: - Slide 4: Highlights
 
-    private var slideFourSettleUpAndInsights: some View {
+    private var slideFourHighlights: some View {
         VStack(spacing: 16) {
             Spacer()
-            Text("HIGHLIGHTS & INSIGHTS")
-                .font(.caption.weight(.bold))
-                .tracking(1.3)
-                .foregroundStyle(DuetTheme.cyan)
+            SectionLabel("Monthly Highlights")
 
             VStack(spacing: 10) {
                 ForEach(report.insights.prefix(4)) { insight in
                     HStack(spacing: 12) {
-                        Text(insight.emoji).font(.title2)
+                        SymbolBadge(
+                            systemName: insight.iconName,
+                            tint: toneColor(insight.tone),
+                            size: 36
+                        )
                         VStack(alignment: .leading, spacing: 2) {
                             Text(insight.title)
-                                .font(.subheadline.weight(.bold))
+                                .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(.white)
                             Text(insight.detail)
                                 .font(.caption)
-                                .foregroundStyle(Color.white.opacity(0.78))
+                                .foregroundStyle(DuetTheme.textSecondary)
                         }
                         Spacer()
                     }
-                    .padding(14)
-                    .background(RoundedRectangle(cornerRadius: 16).fill(Color.white.opacity(0.09)))
+                    .duetCard(padding: 14)
                 }
             }
             .padding(.horizontal, 20)
@@ -264,44 +275,53 @@ struct MoneyDateView: View {
         }
     }
 
-    // MARK: - Slide 5: Money Date Conversation Prompt
+    // MARK: - Slide 5: Conversation Prompt
 
-    private var slideFivePromptAndGoals: some View {
-        VStack(spacing: 22) {
+    private var slideFiveConversationPrompt: some View {
+        VStack(spacing: 20) {
             Spacer()
-            Text("💬")
-                .font(.system(size: 56))
-            Text("MONEY DATE QUESTION")
-                .font(.caption.weight(.bold))
-                .tracking(1.3)
-                .foregroundStyle(DuetTheme.mint)
+            SymbolBadge(systemName: "bubble.left.and.bubble.right", tint: DuetTheme.textPrimary, size: 52)
+            SectionLabel("Check-In Question")
 
             Text("\"\(report.suggestedMoneyDatePrompt)\"")
-                .font(.title2.weight(.bold))
+                .font(.title3.weight(.semibold))
                 .foregroundStyle(.white)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 28)
 
-            Text("Grab matcha, share your answer, and set next month's vibe together ✨")
+            Text("Take five minutes together to align on priorities for next month.")
                 .font(.subheadline)
-                .foregroundStyle(Color.white.opacity(0.75))
+                .foregroundStyle(DuetTheme.textSecondary)
                 .multilineTextAlignment(.center)
-                .padding(.horizontal, 32)
+                .padding(.horizontal, 34)
             Spacer()
         }
     }
 
-    private func wrappedMetricBox(title: String, value: String, accent: Color) -> some View {
+    private func toneColor(_ tone: MoneyInsight.Tone) -> Color {
+        switch tone {
+        case .positive: return DuetTheme.mint
+        case .neutral: return DuetTheme.cyan
+        case .caution: return DuetTheme.amber
+        }
+    }
+
+    private func metricBox(title: String, value: String, accent: Color) -> some View {
         VStack(spacing: 4) {
             Text(title)
                 .font(.caption2)
-                .foregroundStyle(Color.white.opacity(0.7))
+                .foregroundStyle(DuetTheme.textMuted)
             Text(value)
-                .font(.headline.weight(.black))
+                .font(.headline.weight(.semibold))
+                .monospacedDigit()
                 .foregroundStyle(accent)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 14)
-        .background(RoundedRectangle(cornerRadius: 16).fill(Color.white.opacity(0.09)))
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(DuetTheme.surface)
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(DuetTheme.borderSubtle, lineWidth: 0.75))
+        )
     }
 }

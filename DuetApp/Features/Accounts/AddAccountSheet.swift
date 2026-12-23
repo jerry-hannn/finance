@@ -18,18 +18,18 @@ struct AddAccountSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Account Basics") {
-                    TextField("Account Name (e.g. Sapphire Preferred, Joint HYSA)", text: $name)
+                Section("Account Details") {
+                    TextField("Account Name (e.g. Sapphire Preferred)", text: $name)
                     TextField("Institution (e.g. Chase, SoFi, Fidelity)", text: $institution)
                     Picker("Type", selection: $type) {
                         ForEach(AccountType.allCases) { t in
-                            Text("\(t.emoji) \(t.displayName)").tag(t)
+                            Text(t.displayName).tag(t)
                         }
                     }
                     Picker("Owner", selection: $ownership) {
-                        Text("💫 Joint (Shared)").tag(AccountOwnership.joint)
-                        Text("\(model.profile.partnerA.emoji) \(model.profile.partnerA.name)").tag(AccountOwnership.partnerA)
-                        Text("\(model.profile.partnerB.emoji) \(model.profile.partnerB.name)").tag(AccountOwnership.partnerB)
+                        Text("Joint (Shared)").tag(AccountOwnership.joint)
+                        Text(model.profile.partnerA.name).tag(AccountOwnership.partnerA)
+                        Text(model.profile.partnerB.name).tag(AccountOwnership.partnerB)
                     }
                 }
 
@@ -59,7 +59,7 @@ struct AddAccountSheet: View {
                     TextField("Last 4 digits (optional)", text: $mask)
                 }
             }
-            .navigationTitle("Add Manual Account")
+            .navigationTitle("Add Account")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -82,7 +82,7 @@ struct AddAccountSheet: View {
                         DuetHaptics.success()
                         dismiss()
                     }
-                    .fontWeight(.bold)
+                    .fontWeight(.semibold)
                     .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || Decimal(string: balanceText) == nil)
                 }
             }

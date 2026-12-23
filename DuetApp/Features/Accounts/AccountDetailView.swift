@@ -22,69 +22,67 @@ struct AccountDetailView: View {
     var body: some View {
         ScrollView {
             if let acct = account {
-                VStack(spacing: 16) {
+                VStack(spacing: 14) {
                     VStack(spacing: 8) {
-                        Text(acct.type.emoji)
-                            .font(.system(size: 44))
+                        SymbolBadge(
+                            systemName: acct.type.iconName,
+                            tint: acct.type.isLiability ? DuetTheme.coral : DuetTheme.mint,
+                            size: 48
+                        )
                         Text(acct.name)
-                            .font(.title3.weight(.bold))
+                            .font(.title3.weight(.semibold))
                             .foregroundStyle(DuetTheme.textPrimary)
-                        Text("\(acct.institution) • \(acct.ownership.displayName(for: model.profile)) • \(acct.isManual ? "Manual" : "Synced")")
+                        Text("\(acct.institution) · \(acct.ownership.displayName(for: model.profile)) · \(acct.isManual ? "Manual" : "Synced")")
                             .font(.caption)
                             .foregroundStyle(DuetTheme.textSecondary)
 
                         Text(model.formatCurrency(acct.balance))
-                            .font(.system(size: 38, weight: .black, design: .rounded))
+                            .font(.system(size: 36, weight: .bold))
+                            .tracking(-0.6)
                             .monospacedDigit()
-                            .foregroundStyle(acct.type.isLiability ? DuetTheme.coral : DuetTheme.mint)
+                            .foregroundStyle(acct.type.isLiability ? DuetTheme.coral : DuetTheme.textPrimary)
 
                         Button {
                             balanceText = "\(acct.balance)"
                             showEditBalance = true
                         } label: {
-                            Label("Update Balance", systemImage: "pencil.circle.fill")
-                                .font(.caption.weight(.bold))
+                            Text("Update Balance")
+                                .font(.caption.weight(.semibold))
                                 .foregroundStyle(DuetTheme.canvas)
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 7)
-                                .background(Capsule().fill(DuetTheme.mint))
+                                .background(Capsule().fill(Color.white))
                         }
                         .padding(.top, 4)
                     }
                     .frame(maxWidth: .infinity)
-                    .duetCard(glow: acct.type.isLiability ? DuetTheme.coral : DuetTheme.mint)
+                    .duetCard(padding: 20)
 
-                    // Balance history chart
                     if acct.balanceHistory.count >= 2 {
                         VStack(alignment: .leading, spacing: 10) {
-                            Text("BALANCE HISTORY")
-                                .font(.caption2.weight(.bold))
-                                .tracking(1.1)
-                                .foregroundStyle(DuetTheme.textMuted)
+                            SectionLabel("Balance History")
 
                             Chart(acct.balanceHistory) { pt in
                                 LineMark(
                                     x: .value("Date", pt.date),
                                     y: .value("Balance", NSDecimalNumber(decimal: pt.balance).doubleValue)
                                 )
-                                .foregroundStyle(acct.type.isLiability ? DuetTheme.coral : DuetTheme.mint)
-                                .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                                .foregroundStyle(acct.type.isLiability ? DuetTheme.coral : Color.white)
+                                .lineStyle(StrokeStyle(lineWidth: 2.2, lineCap: .round))
                             }
-                            .frame(height: 130)
+                            .frame(height: 125)
                         }
                         .duetCard()
                     }
 
-                    // Credit/APR stats
                     if acct.creditLimit != nil || acct.apr != nil {
-                        HStack(spacing: 12) {
+                        HStack(spacing: 10) {
                             if let limit = acct.creditLimit {
                                 VStack(alignment: .leading, spacing: 3) {
-                                    Text("Credit Limit")
-                                        .font(.caption2)
-                                        .foregroundStyle(DuetTheme.textMuted)
+                                    SectionLabel("Credit Limit")
                                     Text(model.formatWhole(limit))
-                                        .font(.headline.weight(.bold))
+                                        .font(.headline.weight(.semibold))
+                                        .monospacedDigit()
                                         .foregroundStyle(DuetTheme.textPrimary)
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -92,11 +90,10 @@ struct AccountDetailView: View {
                             }
                             if let apr = acct.apr {
                                 VStack(alignment: .leading, spacing: 3) {
-                                    Text(acct.type == .savings ? "APY" : "APR")
-                                        .font(.caption2)
-                                        .foregroundStyle(DuetTheme.textMuted)
+                                    SectionLabel(acct.type == .savings ? "APY" : "APR")
                                     Text(CurrencyFormatter.formatPercent(apr, decimals: 2))
-                                        .font(.headline.weight(.bold))
+                                        .font(.headline.weight(.semibold))
+                                        .monospacedDigit()
                                         .foregroundStyle(acct.type == .savings ? DuetTheme.mint : DuetTheme.amber)
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -105,25 +102,24 @@ struct AccountDetailView: View {
                         }
                     }
 
-                    // Recent transactions on this account
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("RECENT ACTIVITY (\(accountTransactions.count))")
-                            .font(.caption2.weight(.bold))
-                            .tracking(1.1)
-                            .foregroundStyle(DuetTheme.textMuted)
+                        SectionLabel("Recent Activity (\(accountTransactions.count))")
 
                         if accountTransactions.isEmpty {
                             Text("No transactions logged on this account yet.")
                                 .font(.caption)
                                 .foregroundStyle(DuetTheme.textSecondary)
                         } else {
-                            ForEach(accountTransactions.prefix(12)) { tx in
+                            ForEach(Array(accountTransactions.prefix(12).enumerated()), id: \.element.id) { idx, tx in
+                                if idx > 0 {
+                                    Divider().overlay(DuetTheme.separator)
+                                }
                                 let cat = model.category(for: tx.categoryId)
                                 HStack(spacing: 10) {
                                     CategoryBadge(category: cat, size: 34)
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(tx.merchant)
-                                            .font(.subheadline.weight(.semibold))
+                                            .font(.subheadline.weight(.medium))
                                             .foregroundStyle(DuetTheme.textPrimary)
                                         Text(tx.date.formatted(date: .abbreviated, time: .omitted))
                                             .font(.caption2)
@@ -133,7 +129,7 @@ struct AccountDetailView: View {
                                     Text(tx.kind == .income
                                          ? model.formatCurrency(tx.amount, showSign: true)
                                          : model.formatCurrency(tx.amount))
-                                        .font(.subheadline.weight(.bold))
+                                        .font(.subheadline.weight(.semibold))
                                         .monospacedDigit()
                                         .foregroundStyle(tx.kind == .income ? DuetTheme.mint : DuetTheme.textPrimary)
                                 }
@@ -147,10 +143,10 @@ struct AccountDetailView: View {
                         dismiss()
                     } label: {
                         Label("Delete Account", systemImage: "trash")
-                            .font(.subheadline.weight(.semibold))
+                            .font(.subheadline.weight(.medium))
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 13)
-                            .background(RoundedRectangle(cornerRadius: 14).fill(DuetTheme.coral.opacity(0.14)))
+                            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(DuetTheme.coral.opacity(0.12)))
                             .foregroundStyle(DuetTheme.coral)
                     }
                 }

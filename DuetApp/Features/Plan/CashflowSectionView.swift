@@ -2,7 +2,7 @@ import SwiftUI
 import Charts
 import DuetCore
 
-/// Monarch-style Cashflow dashboard with Income, Spending, Net Savings, Savings Rate %,
+/// Cashflow dashboard with Income, Spending, Net Savings, Savings Rate %,
 /// 6-month trend bars, and top category breakdown.
 struct CashflowSectionView: View {
     @Environment(DuetAppModel.self) private var model
@@ -12,45 +12,38 @@ struct CashflowSectionView: View {
         let history = model.cashflowHistory
         let breakdown = model.categoryBreakdown
 
-        VStack(spacing: 16) {
-            // Hero Net Savings & Savings Rate Card
+        VStack(spacing: 14) {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("NET CASHFLOW")
-                            .font(.caption2.weight(.bold))
-                            .tracking(1.1)
-                            .foregroundStyle(DuetTheme.textMuted)
+                        SectionLabel("Net Cashflow")
                         Text(model.formatWhole(cf.netSavings, showSign: true))
-                            .font(.system(size: 32, weight: .black, design: .rounded))
+                            .font(.system(size: 30, weight: .semibold))
+                            .tracking(-0.6)
                             .monospacedDigit()
                             .foregroundStyle(cf.netSavings >= 0 ? DuetTheme.mint : DuetTheme.coral)
                     }
                     Spacer()
                     VStack(alignment: .trailing, spacing: 3) {
                         Text(CurrencyFormatter.formatPercent(cf.savingsRatePercent, decimals: 1))
-                            .font(.title3.weight(.black))
+                            .font(.title3.weight(.semibold))
                             .monospacedDigit()
-                            .foregroundStyle(cf.savingsRatePercent >= 20 ? DuetTheme.mint : DuetTheme.amber)
-                        Text("Savings Rate")
+                            .foregroundStyle(DuetTheme.textPrimary)
+                        Text("Savings rate")
                             .font(.caption2)
                             .foregroundStyle(DuetTheme.textMuted)
                     }
                 }
 
-                HStack(spacing: 12) {
+                HStack(spacing: 10) {
                     cashflowPill(label: "Income", value: model.formatWhole(cf.income), color: DuetTheme.mint)
                     cashflowPill(label: "Spending", value: model.formatWhole(cf.spending), color: DuetTheme.coral)
                 }
             }
-            .duetCard(glow: cf.netSavings >= 0 ? DuetTheme.mint : DuetTheme.coral)
+            .duetCard()
 
-            // 6-Month Cashflow Bar Chart
             VStack(alignment: .leading, spacing: 12) {
-                Text("6-MONTH CASHFLOW TREND")
-                    .font(.caption2.weight(.bold))
-                    .tracking(1.1)
-                    .foregroundStyle(DuetTheme.textMuted)
+                SectionLabel("6-Month Trend")
 
                 Chart {
                     ForEach(history) { item in
@@ -66,7 +59,7 @@ struct CashflowSectionView: View {
                             x: .value("Month", item.month.shortTitle),
                             y: .value("Amount", NSDecimalNumber(decimal: item.spending).doubleValue)
                         )
-                        .foregroundStyle(DuetTheme.coral.opacity(0.85))
+                        .foregroundStyle(Color.white.opacity(0.28))
                         .position(by: .value("Kind", "Spending"))
                         .cornerRadius(4)
                     }
@@ -84,16 +77,12 @@ struct CashflowSectionView: View {
                         }
                     }
                 }
-                .frame(height: 175)
+                .frame(height: 170)
             }
             .duetCard()
 
-            // Top Spending Categories
             VStack(alignment: .leading, spacing: 12) {
-                Text("WHERE YOUR MONEY WENT")
-                    .font(.caption2.weight(.bold))
-                    .tracking(1.1)
-                    .foregroundStyle(DuetTheme.textMuted)
+                SectionLabel("Spending Breakdown")
 
                 if breakdown.isEmpty {
                     Text("No expenses logged for this month yet.")
@@ -106,7 +95,7 @@ struct CashflowSectionView: View {
                                 CategoryBadge(category: slice.category, size: 32)
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(slice.category.name)
-                                        .font(.subheadline.weight(.semibold))
+                                        .font(.subheadline.weight(.medium))
                                         .foregroundStyle(DuetTheme.textPrimary)
                                     Text("\(slice.transactionCount) transaction\(slice.transactionCount == 1 ? "" : "s")")
                                         .font(.caption2)
@@ -115,12 +104,12 @@ struct CashflowSectionView: View {
                                 Spacer()
                                 VStack(alignment: .trailing, spacing: 1) {
                                     Text(model.formatCurrency(slice.amount))
-                                        .font(.subheadline.weight(.bold))
+                                        .font(.subheadline.weight(.semibold))
                                         .monospacedDigit()
                                         .foregroundStyle(DuetTheme.textPrimary)
                                     Text(CurrencyFormatter.formatPercent(slice.shareOfTotal * 100, decimals: 0))
                                         .font(.caption2)
-                                        .foregroundStyle(Color(hex: slice.category.colorHex))
+                                        .foregroundStyle(DuetTheme.textSecondary)
                                 }
                             }
                             GeometryReader { geo in
@@ -128,10 +117,10 @@ struct CashflowSectionView: View {
                                     Capsule().fill(Color.white.opacity(0.06))
                                     Capsule()
                                         .fill(Color(hex: slice.category.colorHex))
-                                        .frame(width: max(6, geo.size.width * slice.shareOfTotal))
+                                        .frame(width: max(4, geo.size.width * slice.shareOfTotal))
                                 }
                             }
-                            .frame(height: 5)
+                            .frame(height: 4)
                         }
                     }
                 }
@@ -146,12 +135,12 @@ struct CashflowSectionView: View {
                 .font(.caption2)
                 .foregroundStyle(DuetTheme.textMuted)
             Text(value)
-                .font(.headline.weight(.bold))
+                .font(.headline.weight(.semibold))
                 .monospacedDigit()
                 .foregroundStyle(color)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
-        .background(RoundedRectangle(cornerRadius: 14).fill(DuetTheme.surfaceElevated))
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(DuetTheme.surfaceElevated))
     }
 }

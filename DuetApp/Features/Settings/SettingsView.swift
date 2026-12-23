@@ -8,10 +8,10 @@ struct SettingsView: View {
 
     @State private var householdName = ""
     @State private var partnerAName = ""
-    @State private var partnerAEmoji = ""
+    @State private var partnerAInitials = ""
     @State private var partnerAIncome = ""
     @State private var partnerBName = ""
-    @State private var partnerBEmoji = ""
+    @State private var partnerBInitials = ""
     @State private var partnerBIncome = ""
     @State private var activeRole: PartnerRole = .partnerA
     @State private var defaultSplitMode: SplitMode = .even
@@ -30,22 +30,22 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Couple Identity") {
+                Section("Household") {
                     TextField("Household Name", text: $householdName)
-                    Picker("Who is using this phone?", selection: $activeRole) {
-                        Text("\(partnerAEmoji) \(partnerAName)").tag(PartnerRole.partnerA)
-                        Text("\(partnerBEmoji) \(partnerBName)").tag(PartnerRole.partnerB)
+                    Picker("Active Partner", selection: $activeRole) {
+                        Text(partnerAName).tag(PartnerRole.partnerA)
+                        Text(partnerBName).tag(PartnerRole.partnerB)
                     }
                     Picker("Default Split Mode", selection: $defaultSplitMode) {
                         ForEach([SplitMode.even, .incomeProportional, .personal, .treat]) { mode in
-                            Text("\(mode.emoji) \(mode.displayName)").tag(mode)
+                            Text(mode.displayName).tag(mode)
                         }
                     }
                 }
 
-                Section("Partner 1 & Take-Home Income") {
+                Section("Partner 1") {
                     TextField("Name", text: $partnerAName)
-                    TextField("Emoji Avatar", text: $partnerAEmoji)
+                    TextField("Initials (1-2 letters)", text: $partnerAInitials)
                     HStack {
                         Text("Monthly Net $")
                         TextField("5800", text: $partnerAIncome)
@@ -53,9 +53,9 @@ struct SettingsView: View {
                     }
                 }
 
-                Section("Partner 2 & Take-Home Income") {
+                Section("Partner 2") {
                     TextField("Name", text: $partnerBName)
-                    TextField("Emoji Avatar", text: $partnerBEmoji)
+                    TextField("Initials (1-2 letters)", text: $partnerBInitials)
                     HStack {
                         Text("Monthly Net $")
                         TextField("4200", text: $partnerBIncome)
@@ -63,14 +63,14 @@ struct SettingsView: View {
                     }
                 }
 
-                Section("Live Fair Split Preview 💫") {
+                Section("Fair Split Ratio") {
                     HStack {
-                        Text("\(partnerAEmoji) \(partnerAName): \(previewRatioA)%")
-                            .fontWeight(.bold)
+                        Text("\(partnerAName): \(previewRatioA)%")
+                            .fontWeight(.semibold)
                             .foregroundStyle(DuetTheme.mint)
                         Spacer()
-                        Text("\(partnerBEmoji) \(partnerBName): \(100 - previewRatioA)%")
-                            .fontWeight(.bold)
+                        Text("\(partnerBName): \(100 - previewRatioA)%")
+                            .fontWeight(.semibold)
                             .foregroundStyle(DuetTheme.lilac)
                     }
                 }
@@ -80,31 +80,31 @@ struct SettingsView: View {
                         ManageCategoriesView()
                             .environment(model)
                     } label: {
-                        Label("Custom Emoji Categories", systemImage: "tag.fill")
+                        Label("Manage Categories", systemImage: "tag")
                     }
 
                     Button {
                         showCSVSheet = true
                     } label: {
-                        Label("Import / Export CSV", systemImage: "tablecells.badge.ellipsis")
+                        Label("Import & Export CSV", systemImage: "tablecells")
                     }
 
                     Button {
                         showFreshStartAlert = true
                     } label: {
-                        Label("Start Fresh Blank Household", systemImage: "sparkles")
-                            .foregroundStyle(DuetTheme.cyan)
+                        Label("Start Fresh Blank Household", systemImage: "plus.square.on.square")
+                            .foregroundStyle(DuetTheme.textPrimary)
                     }
 
                     Button {
                         showResetAlert = true
                     } label: {
-                        Label("Reload Demo Couple Data", systemImage: "arrow.counterclockwise")
+                        Label("Reload Demo Data", systemImage: "arrow.counterclockwise")
                             .foregroundStyle(DuetTheme.amber)
                     }
                 }
             }
-            .navigationTitle("Couple Settings")
+            .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -114,7 +114,7 @@ struct SettingsView: View {
                         DuetHaptics.success()
                         dismiss()
                     }
-                    .fontWeight(.bold)
+                    .fontWeight(.semibold)
                 }
             }
             .onAppear { loadFromModel() }
@@ -122,14 +122,14 @@ struct SettingsView: View {
                 CSVImportExportView()
                     .environment(model)
             }
-            .alert("Reload Demo Couple?", isPresented: $showResetAlert) {
+            .alert("Reload Demo Data?", isPresented: $showResetAlert) {
                 Button("Reload Demo", role: .destructive) {
                     model.resetToDemoData()
                     loadFromModel()
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Replaces current data with the Alex & Maya demo couple dataset.")
+                Text("Replaces current data with the Alex & Maya demo dataset.")
             }
             .alert("Start Fresh Blank Household?", isPresented: $showFreshStartAlert) {
                 Button("Start Fresh", role: .destructive) {
@@ -148,10 +148,10 @@ struct SettingsView: View {
         let p = model.profile
         householdName = p.householdName
         partnerAName = p.partnerA.name
-        partnerAEmoji = p.partnerA.emoji
+        partnerAInitials = p.partnerA.initials
         partnerAIncome = "\(p.partnerA.monthlyNetIncome)"
         partnerBName = p.partnerB.name
-        partnerBEmoji = p.partnerB.emoji
+        partnerBInitials = p.partnerB.initials
         partnerBIncome = "\(p.partnerB.monthlyNetIncome)"
         activeRole = p.activeUserRole
         defaultSplitMode = p.defaultSplitMode
@@ -159,12 +159,17 @@ struct SettingsView: View {
 
     private func saveProfile() {
         var updated = model.profile
-        updated.householdName = householdName.isEmpty ? "\(partnerAName) & \(partnerBName)" : householdName
-        updated.partnerA.name = partnerAName.isEmpty ? "Partner A" : partnerAName
-        updated.partnerA.emoji = partnerAEmoji.isEmpty ? "🧢" : partnerAEmoji
+        let nameA = partnerAName.isEmpty ? "Partner A" : partnerAName
+        let nameB = partnerBName.isEmpty ? "Partner B" : partnerBName
+        updated.householdName = householdName.isEmpty ? "\(nameA) & \(nameB)" : householdName
+        updated.partnerA.name = nameA
+        let initA = partnerAInitials.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        updated.partnerA.initials = initA.isEmpty ? String(nameA.prefix(1)).uppercased() : String(initA.prefix(2))
         updated.partnerA.monthlyNetIncome = Decimal(string: partnerAIncome) ?? updated.partnerA.monthlyNetIncome
-        updated.partnerB.name = partnerBName.isEmpty ? "Partner B" : partnerBName
-        updated.partnerB.emoji = partnerBEmoji.isEmpty ? "✨" : partnerBEmoji
+
+        updated.partnerB.name = nameB
+        let initB = partnerBInitials.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        updated.partnerB.initials = initB.isEmpty ? String(nameB.prefix(1)).uppercased() : String(initB.prefix(2))
         updated.partnerB.monthlyNetIncome = Decimal(string: partnerBIncome) ?? updated.partnerB.monthlyNetIncome
         updated.activeUserRole = activeRole
         updated.defaultSplitMode = defaultSplitMode

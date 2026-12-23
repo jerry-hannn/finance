@@ -1,7 +1,7 @@
 import SwiftUI
 import DuetCore
 
-/// Full-featured manual Expense / Income / Transfer composer with native 8-mode couple splitting
+/// Manual Expense / Income / Transfer composer with native 8-mode couple splitting
 /// and built-in itemized receipt builder.
 struct AddTransactionSheet: View {
     @Environment(DuetAppModel.self) private var model
@@ -73,7 +73,7 @@ struct AddTransactionSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 16) {
+                VStack(spacing: 14) {
                     Picker("Type", selection: $kind) {
                         ForEach(TransactionKind.allCases) { k in
                             Text(k.displayName).tag(k)
@@ -90,34 +90,32 @@ struct AddTransactionSheet: View {
                         }
                     }
 
-                    // Giant tactile amount input
-                    VStack(spacing: 8) {
+                    // Tactile numeric input
+                    VStack(spacing: 10) {
                         HStack(alignment: .firstTextBaseline, spacing: 4) {
                             Text("$")
-                                .font(.system(size: 34, weight: .bold, design: .rounded))
+                                .font(.system(size: 32, weight: .semibold))
                                 .foregroundStyle(kind == .income ? DuetTheme.mint : DuetTheme.textSecondary)
                             TextField("0.00", text: $amountText)
-                                .font(.system(size: 46, weight: .black, design: .rounded))
+                                .font(.system(size: 44, weight: .bold))
+                                .monospacedDigit()
                                 .keyboardType(.decimalPad)
                                 .multilineTextAlignment(.center)
                                 .foregroundStyle(DuetTheme.textPrimary)
                         }
 
-                        TextField(kind == .income ? "Paycheck or source" : "Merchant (e.g. Trader Joe's, Ramen Nagi)", text: $merchant)
-                            .font(.headline)
+                        TextField(kind == .income ? "Source (e.g. Payroll)" : "Merchant (e.g. Trader Joe's)", text: $merchant)
+                            .font(.subheadline.weight(.medium))
                             .multilineTextAlignment(.center)
-                            .padding(.vertical, 8)
+                            .padding(.vertical, 10)
                             .padding(.horizontal, 12)
-                            .background(RoundedRectangle(cornerRadius: 12).fill(DuetTheme.surfaceElevated))
+                            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(DuetTheme.surfaceElevated))
                     }
                     .duetCard()
 
-                    // Category emoji selector
+                    // Category icon selector
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("CATEGORY")
-                            .font(.caption2.weight(.bold))
-                            .tracking(1.1)
-                            .foregroundStyle(DuetTheme.textMuted)
+                        SectionLabel("Category")
 
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 10) {
@@ -130,17 +128,18 @@ struct AddTransactionSheet: View {
                                         }
                                         DuetHaptics.tap()
                                     } label: {
-                                        VStack(spacing: 5) {
+                                        VStack(spacing: 6) {
                                             CategoryBadge(category: cat, size: 42)
                                                 .overlay(
-                                                    Circle().strokeBorder(selected ? DuetTheme.mint : .clear, lineWidth: 2.5)
+                                                    RoundedRectangle(cornerRadius: 42 * 0.30, style: .continuous)
+                                                        .strokeBorder(selected ? Color.white : .clear, lineWidth: 2)
                                                 )
                                             Text(cat.name)
-                                                .font(.caption2.weight(selected ? .bold : .regular))
+                                                .font(.caption2.weight(selected ? .semibold : .regular))
                                                 .foregroundStyle(selected ? DuetTheme.textPrimary : DuetTheme.textSecondary)
                                                 .lineLimit(1)
                                         }
-                                        .frame(width: 72)
+                                        .frame(width: 70)
                                     }
                                     .buttonStyle(.plain)
                                 }
@@ -153,7 +152,7 @@ struct AddTransactionSheet: View {
                     VStack(spacing: 12) {
                         HStack {
                             Text(kind == .income ? "Received By" : "Paid By")
-                                .font(.subheadline.weight(.semibold))
+                                .font(.subheadline)
                                 .foregroundStyle(DuetTheme.textSecondary)
                             Spacer()
                             HStack(spacing: 8) {
@@ -162,69 +161,64 @@ struct AddTransactionSheet: View {
                             }
                         }
 
-                        Divider().overlay(DuetTheme.borderSubtle)
+                        Divider().overlay(DuetTheme.separator)
 
                         HStack {
                             Text("Account")
-                                .font(.subheadline.weight(.semibold))
+                                .font(.subheadline)
                                 .foregroundStyle(DuetTheme.textSecondary)
                             Spacer()
                             Picker("Account", selection: $selectedAccountId) {
                                 ForEach(model.data.accounts) { acct in
-                                    Text("\(acct.type.emoji) \(acct.name)").tag(acct.id)
+                                    Text(acct.name).tag(acct.id)
                                 }
                             }
-                            .tint(DuetTheme.mint)
+                            .tint(DuetTheme.textPrimary)
                         }
 
-                        Divider().overlay(DuetTheme.borderSubtle)
+                        Divider().overlay(DuetTheme.separator)
 
                         DatePicker("Date", selection: $date, displayedComponents: .date)
-                            .font(.subheadline.weight(.semibold))
+                            .font(.subheadline)
                             .foregroundStyle(DuetTheme.textSecondary)
-                            .tint(DuetTheme.mint)
+                            .tint(Color.white)
                     }
                     .duetCard()
 
-                    // Native Better Expense Splitting Section
                     if kind == .expense {
                         splitConfiguratorCard
                     }
 
-                    // Notes & Tags
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("NOTES & TAGS")
-                            .font(.caption2.weight(.bold))
-                            .tracking(1.1)
-                            .foregroundStyle(DuetTheme.textMuted)
+                        SectionLabel("Notes & Tags")
 
-                        TextField("Add a vibe note or memory...", text: $notes)
+                        TextField("Add a note", text: $notes)
                             .padding(10)
-                            .background(RoundedRectangle(cornerRadius: 10).fill(DuetTheme.surfaceElevated))
+                            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(DuetTheme.surfaceElevated))
 
-                        TextField("Tags (comma separated, e.g. date-night, japan)", text: $tagsText)
+                        TextField("Tags (comma separated)", text: $tagsText)
                             .font(.caption)
                             .padding(10)
-                            .background(RoundedRectangle(cornerRadius: 10).fill(DuetTheme.surfaceElevated))
+                            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(DuetTheme.surfaceElevated))
                     }
                     .duetCard()
 
                     Button {
                         saveTransaction()
                     } label: {
-                        Text("Save \(kind.displayName) ✨")
-                            .font(.headline.weight(.bold))
+                        Text("Save \(kind.displayName)")
+                            .font(.subheadline.weight(.semibold))
                             .foregroundStyle(DuetTheme.canvas)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 15)
-                            .background(RoundedRectangle(cornerRadius: 16).fill(DuetTheme.mint))
+                            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white))
                     }
                     .disabled(parsedAmount <= 0 || merchant.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
                 .padding(16)
             }
             .background(DuetTheme.canvas.ignoresSafeArea())
-            .navigationTitle("Add \(kind.displayName)")
+            .navigationTitle("New \(kind.displayName)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -259,38 +253,36 @@ struct AddTransactionSheet: View {
     private func partnerSelectButton(_ role: PartnerRole) -> some View {
         let p = model.profile.partner(for: role)
         let selected = paidBy == role
-        let color = Color(hex: p.accentHex)
         return Button {
             paidBy = role
             DuetHaptics.tap()
         } label: {
-            HStack(spacing: 5) {
-                Text(p.emoji)
-                Text(p.name).font(.caption.weight(.bold))
+            HStack(spacing: 6) {
+                PartnerAvatar(partner: p, size: 18)
+                Text(p.name)
+                    .font(.caption.weight(.semibold))
             }
             .foregroundStyle(selected ? DuetTheme.canvas : DuetTheme.textSecondary)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 7)
-            .background(Capsule().fill(selected ? color : DuetTheme.surfaceElevated))
+            .padding(.leading, 5)
+            .padding(.trailing, 11)
+            .padding(.vertical, 5)
+            .background(Capsule().fill(selected ? Color.white : DuetTheme.surfaceElevated))
         }
     }
 
     private var splitConfiguratorCard: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text("HOW SHOULD WE SPLIT THIS?")
-                    .font(.caption2.weight(.bold))
-                    .tracking(1.1)
-                    .foregroundStyle(DuetTheme.textMuted)
+                SectionLabel("Split")
                 Spacer()
                 SplitModeBadge(mode: splitMode)
             }
 
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 98), spacing: 8)], spacing: 8) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 8)], spacing: 8) {
                 ForEach(SplitMode.allCases) { mode in
                     let selected = splitMode == mode
                     Button {
-                        withAnimation(.easeInOut(duration: 0.2)) {
+                        withAnimation(.easeInOut(duration: 0.18)) {
                             splitMode = mode
                         }
                         DuetHaptics.tap()
@@ -298,34 +290,34 @@ struct AddTransactionSheet: View {
                             showReceiptBuilder = true
                         }
                     } label: {
-                        HStack(spacing: 4) {
-                            Text(mode.emoji).font(.caption)
+                        HStack(spacing: 5) {
+                            Image(systemName: mode.iconName)
+                                .font(.caption2)
                             Text(mode.displayName)
-                                .font(.caption2.weight(.bold))
+                                .font(.caption2.weight(.semibold))
                                 .lineLimit(1)
                         }
                         .foregroundStyle(selected ? DuetTheme.canvas : DuetTheme.textPrimary)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 9)
                         .padding(.horizontal, 6)
-                        .background(RoundedRectangle(cornerRadius: 11).fill(selected ? DuetTheme.mint : DuetTheme.surfaceElevated))
+                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(selected ? Color.white : DuetTheme.surfaceElevated))
                     }
                 }
             }
 
-            // Mode-specific controls
             if splitMode == .customPercentage {
                 VStack(spacing: 8) {
                     Slider(value: $customPartnerAPct, in: 0...100, step: 5)
-                        .tint(DuetTheme.lilac)
+                        .tint(Color.white)
                     HStack {
-                        Text("\(model.profile.partnerA.name): \(Int(customPartnerAPct))%")
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(Color(hex: model.profile.partnerA.accentHex))
+                        Text("\(model.profile.partnerA.name) \(Int(customPartnerAPct))%")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(DuetTheme.textSecondary)
                         Spacer()
-                        Text("\(model.profile.partnerB.name): \(100 - Int(customPartnerAPct))%")
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(Color(hex: model.profile.partnerB.accentHex))
+                        Text("\(model.profile.partnerB.name) \(100 - Int(customPartnerAPct))%")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(DuetTheme.textSecondary)
                     }
                 }
             } else if splitMode == .exactAmounts {
@@ -337,7 +329,7 @@ struct AddTransactionSheet: View {
                         TextField("0.00", text: $exactAText)
                             .keyboardType(.decimalPad)
                             .padding(9)
-                            .background(RoundedRectangle(cornerRadius: 10).fill(DuetTheme.surfaceElevated))
+                            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(DuetTheme.surfaceElevated))
                     }
                     VStack(alignment: .leading, spacing: 4) {
                         Text("\(model.profile.partnerB.name) ($)")
@@ -346,7 +338,7 @@ struct AddTransactionSheet: View {
                         TextField("0.00", text: $exactBText)
                             .keyboardType(.decimalPad)
                             .padding(9)
-                            .background(RoundedRectangle(cornerRadius: 10).fill(DuetTheme.surfaceElevated))
+                            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(DuetTheme.surfaceElevated))
                     }
                 }
             } else if splitMode == .itemizedReceipt {
@@ -354,46 +346,49 @@ struct AddTransactionSheet: View {
                     showReceiptBuilder = true
                 } label: {
                     HStack {
-                        Text("🧾 \(receiptItems.isEmpty ? "Build Itemized Receipt" : "\(receiptItems.count) items • Tax \(model.formatCurrency(receiptTax)) • Tip \(model.formatCurrency(receiptTip))")")
-                            .font(.caption.weight(.bold))
+                        Image(systemName: "list.bullet.rectangle")
+                            .font(.caption)
+                        Text(receiptItems.isEmpty
+                             ? "Build itemized receipt"
+                             : "\(receiptItems.count) items · Tax \(model.formatCurrency(receiptTax)) · Tip \(model.formatCurrency(receiptTip))")
+                            .font(.caption.weight(.medium))
                         Spacer()
-                        Text("Edit →")
-                            .font(.caption.weight(.bold))
+                        Text("Edit")
+                            .font(.caption.weight(.semibold))
                     }
-                    .foregroundStyle(DuetTheme.amber)
+                    .foregroundStyle(DuetTheme.textPrimary)
                     .padding(12)
-                    .background(RoundedRectangle(cornerRadius: 12).fill(DuetTheme.amber.opacity(0.14)))
+                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(DuetTheme.surfaceElevated))
                 }
             }
 
-            // Live transparent preview
             if parsedAmount > 0 {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("\(model.profile.partnerA.emoji) \(model.profile.partnerA.name)'s share")
+                        Text("\(model.profile.partnerA.name)'s share")
                             .font(.caption2)
                             .foregroundStyle(DuetTheme.textMuted)
                         Text(model.formatCurrency(liveComputedSplit.partnerAShare))
-                            .font(.subheadline.weight(.bold))
+                            .font(.subheadline.weight(.semibold))
                             .monospacedDigit()
                             .foregroundStyle(Color(hex: model.profile.partnerA.accentHex))
                     }
                     Spacer()
                     VStack(alignment: .trailing, spacing: 2) {
-                        Text("\(model.profile.partnerB.emoji) \(model.profile.partnerB.name)'s share")
+                        Text("\(model.profile.partnerB.name)'s share")
                             .font(.caption2)
                             .foregroundStyle(DuetTheme.textMuted)
                         Text(model.formatCurrency(liveComputedSplit.partnerBShare))
-                            .font(.subheadline.weight(.bold))
+                            .font(.subheadline.weight(.semibold))
                             .monospacedDigit()
                             .foregroundStyle(Color(hex: model.profile.partnerB.accentHex))
                     }
                 }
                 .padding(12)
-                .background(RoundedRectangle(cornerRadius: 12).fill(DuetTheme.surfaceElevated))
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(DuetTheme.surfaceElevated))
             }
         }
-        .duetCard(glow: DuetTheme.lilac)
+        .duetCard()
     }
 
     private func saveTransaction() {

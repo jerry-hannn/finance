@@ -12,49 +12,47 @@ struct BankSyncSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 16) {
+                VStack(spacing: 14) {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack(spacing: 8) {
-                            Text("🔌")
-                                .font(.title2)
-                            Text("Plaid-Ready Architecture")
-                                .font(.headline.weight(.bold))
+                            Image(systemName: "lock.shield")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(DuetTheme.textPrimary)
+                            Text("Local-First & Plaid-Ready")
+                                .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(DuetTheme.textPrimary)
                         }
-                        Text("Duet runs 100% locally with manual accounts and CSV import — no Plaid API key required. When you're ready to connect live banks, implement the `BankSyncProvider` protocol with Plaid Link SDK.")
+                        Text("Duet works completely offline with manual accounts and CSV statements. To connect live banks later, implement the BankSyncProvider protocol with Plaid Link.")
                             .font(.caption)
                             .foregroundStyle(DuetTheme.textSecondary)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .duetCard(glow: DuetTheme.cyan)
+                    .duetCard()
 
                     Button {
                         showCSVImport = true
                     } label: {
                         HStack(spacing: 12) {
-                            Text("📥")
-                                .font(.title2)
+                            SymbolBadge(systemName: "square.and.arrow.down", tint: DuetTheme.mint, size: 38)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Import Bank / Monarch / Mint CSV")
-                                    .font(.subheadline.weight(.bold))
+                                Text("Import Bank or Monarch CSV")
+                                    .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(DuetTheme.textPrimary)
-                                Text("Paste or import real bank statements in seconds")
+                                Text("Paste statements directly into your ledger")
                                     .font(.caption)
                                     .foregroundStyle(DuetTheme.textSecondary)
                             }
                             Spacer()
                             Image(systemName: "chevron.right")
-                                .foregroundStyle(DuetTheme.mint)
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(DuetTheme.textMuted)
                         }
-                        .duetCard(glow: DuetTheme.mint, padding: 14)
+                        .duetCard(padding: 14)
                     }
                     .buttonStyle(.plain)
 
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("TRY DEMO BANK SYNC (OFFLINE SANDBOX)")
-                            .font(.caption2.weight(.bold))
-                            .tracking(1.1)
-                            .foregroundStyle(DuetTheme.textMuted)
+                        SectionLabel("Sandbox Demo Sync")
 
                         Picker("Ownership", selection: $selectedOwnership) {
                             Text("Joint").tag(AccountOwnership.joint)
@@ -63,16 +61,16 @@ struct BankSyncSheet: View {
                         }
                         .pickerStyle(.segmented)
 
-                        ForEach(model.bankSyncProvider.availableInstitutions) { inst in
+                        ForEach(Array(model.bankSyncProvider.availableInstitutions.enumerated()), id: \.element.id) { idx, inst in
+                            if idx > 0 {
+                                Divider().overlay(DuetTheme.separator)
+                            }
                             HStack(spacing: 12) {
-                                Text(inst.emoji)
-                                    .font(.title3)
-                                    .frame(width: 40, height: 40)
-                                    .background(Circle().fill(Color(hex: inst.accentHex).opacity(0.18)))
+                                SymbolBadge(systemName: inst.iconName, tint: Color(hex: inst.accentHex), size: 36)
 
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(inst.name)
-                                        .font(.subheadline.weight(.bold))
+                                        .font(.subheadline.weight(.medium))
                                         .foregroundStyle(DuetTheme.textPrimary)
                                     Text(inst.accountPreview)
                                         .font(.caption2)
@@ -88,16 +86,16 @@ struct BankSyncSheet: View {
                                         dismiss()
                                     }
                                 } label: {
-                                    Text("Demo Sync")
-                                        .font(.caption.weight(.bold))
+                                    Text("Sync")
+                                        .font(.caption.weight(.semibold))
                                         .foregroundStyle(DuetTheme.canvas)
                                         .padding(.horizontal, 12)
-                                        .padding(.vertical, 7)
-                                        .background(Capsule().fill(DuetTheme.mint))
+                                        .padding(.vertical, 6)
+                                        .background(Capsule().fill(Color.white))
                                 }
                                 .disabled(model.isSyncingBank)
                             }
-                            .padding(.vertical, 4)
+                            .padding(.vertical, 3)
                         }
                     }
                     .duetCard()
@@ -105,7 +103,7 @@ struct BankSyncSheet: View {
                 .padding(16)
             }
             .background(DuetTheme.canvas.ignoresSafeArea())
-            .navigationTitle("Bank Sync & Import")
+            .navigationTitle("Import & Sync")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }

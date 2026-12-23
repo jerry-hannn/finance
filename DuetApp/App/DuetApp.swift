@@ -39,56 +39,65 @@ struct RootTabView: View {
                     onJumpToTab: { selectedTab = $0 }
                 )
                 .tabItem {
-                    Label("Pulse", systemImage: "sparkles")
+                    Label("Overview", systemImage: "rectangle.grid.2x2")
                 }
                 .tag(DuetTab.home)
 
                 SplitHubView(onOpenAddExpense: { showAddTransaction = true })
                     .tabItem {
-                        Label("Split", systemImage: "arrow.left.arrow.right.circle.fill")
+                        Label("Split", systemImage: "arrow.left.arrow.right")
                     }
                     .tag(DuetTab.split)
 
                 TransactionsView(onOpenAddExpense: { showAddTransaction = true })
                     .tabItem {
-                        Label("Activity", systemImage: "list.bullet.rectangle.portrait.fill")
+                        Label("Activity", systemImage: "list.bullet")
                     }
                     .badge(model.unreviewedTransactions.count)
                     .tag(DuetTab.transactions)
 
                 PlanView()
                     .tabItem {
-                        Label("Plan", systemImage: "chart.pie.fill")
+                        Label("Plan", systemImage: "chart.bar")
                     }
                     .tag(DuetTab.plan)
 
                 AccountsView()
                     .tabItem {
-                        Label("Wealth", systemImage: "building.columns.fill")
+                        Label("Wealth", systemImage: "building.columns")
                     }
                     .tag(DuetTab.accounts)
             }
-            .tint(DuetTheme.mint)
+            .tint(Color.white)
 
             if let toast = model.lastToastMessage {
-                Text(toast)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(DuetTheme.canvas)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
-                    .background(Capsule().fill(DuetTheme.mint))
-                    .shadow(color: DuetTheme.mint.opacity(0.35), radius: 12, y: 4)
-                    .padding(.bottom, 64)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                    .onAppear {
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 2.4) {
-                            withAnimation {
-                                if model.lastToastMessage == toast {
-                                    model.lastToastMessage = nil
-                                }
+                HStack(spacing: 8) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.caption)
+                        .foregroundStyle(DuetTheme.mint)
+                    Text(toast)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(DuetTheme.textPrimary)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .background(
+                    Capsule()
+                        .fill(DuetTheme.surfaceElevated)
+                        .overlay(Capsule().strokeBorder(DuetTheme.borderHighlight, lineWidth: 0.75))
+                )
+                .shadow(color: Color.black.opacity(0.45), radius: 14, y: 6)
+                .padding(.bottom, 64)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .onAppear {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) {
+                        withAnimation(.easeOut(duration: 0.2)) {
+                            if model.lastToastMessage == toast {
+                                model.lastToastMessage = nil
                             }
                         }
                     }
+                }
             }
         }
         .sheet(isPresented: $showAddTransaction) {

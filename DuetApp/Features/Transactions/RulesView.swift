@@ -1,7 +1,7 @@
 import SwiftUI
 import DuetCore
 
-/// Monarch-style merchant rules enhanced with Duet automatic couple splitting.
+/// Merchant auto-categorization and auto-split rules.
 struct RulesView: View {
     @Environment(DuetAppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -29,13 +29,13 @@ struct RulesView: View {
                     ForEach(model.data.rules) { rule in
                         HStack(spacing: 12) {
                             if let catId = rule.assignCategoryId {
-                                CategoryBadge(category: model.category(for: catId), size: 36)
+                                CategoryBadge(category: model.category(for: catId), size: 34)
                             }
-                            VStack(alignment: .leading, spacing: 3) {
+                            VStack(alignment: .leading, spacing: 2) {
                                 Text(rule.name)
-                                    .font(.subheadline.weight(.bold))
+                                    .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(DuetTheme.textPrimary)
-                                Text("If merchant \(rule.matchType.displayName.lowercased()) \"\(rule.merchantPattern)\"")
+                                Text("Merchant \(rule.matchType.displayName.lowercased()) \"\(rule.merchantPattern)\"")
                                     .font(.caption2)
                                     .foregroundStyle(DuetTheme.textSecondary)
                             }
@@ -68,8 +68,8 @@ struct RulesView: View {
                     Button {
                         showAddRule = true
                     } label: {
-                        Image(systemName: "plus.circle.fill")
-                            .foregroundStyle(DuetTheme.mint)
+                        Image(systemName: "plus")
+                            .foregroundStyle(Color.white)
                     }
                 }
             }
@@ -77,8 +77,8 @@ struct RulesView: View {
                 NavigationStack {
                     Form {
                         Section("Condition") {
-                            TextField("Rule name (e.g. Trader Joe's Auto 50/50)", text: $ruleName)
-                            TextField("Merchant contains... (e.g. trader joe)", text: $pattern)
+                            TextField("Rule name (e.g. Trader Joe's 50/50)", text: $ruleName)
+                            TextField("Merchant pattern (e.g. trader joe)", text: $pattern)
                             Picker("Match Type", selection: $matchType) {
                                 ForEach(RuleMatchType.allCases) { m in
                                     Text(m.displayName).tag(m)
@@ -89,12 +89,12 @@ struct RulesView: View {
                         Section("Actions") {
                             Picker("Category", selection: $categoryId) {
                                 ForEach(model.data.categories.filter { !$0.isIncome }) { cat in
-                                    Text("\(cat.emoji) \(cat.name)").tag(cat.id)
+                                    Text(cat.name).tag(cat.id)
                                 }
                             }
-                            Picker("Auto-Split Mode", selection: $splitMode) {
+                            Picker("Split Mode", selection: $splitMode) {
                                 ForEach([SplitMode.even, .incomeProportional, .personal, .treat, .paidForPartner]) { mode in
-                                    Text("\(mode.emoji) \(mode.displayName)").tag(mode)
+                                    Text(mode.displayName).tag(mode)
                                 }
                             }
                             Toggle("Auto-mark as reviewed", isOn: $autoReview)
@@ -112,7 +112,7 @@ struct RulesView: View {
                                 let cleanPattern = pattern.trimmingCharacters(in: .whitespacesAndNewlines)
                                 guard !cleanPattern.isEmpty else { return }
                                 let rule = TransactionRule(
-                                    name: ruleName.isEmpty ? "Auto: \(cleanPattern)" : ruleName,
+                                    name: ruleName.isEmpty ? cleanPattern : ruleName,
                                     merchantPattern: cleanPattern,
                                     matchType: matchType,
                                     assignCategoryId: categoryId,
@@ -124,7 +124,7 @@ struct RulesView: View {
                                 pattern = ""
                                 showAddRule = false
                             }
-                            .fontWeight(.bold)
+                            .fontWeight(.semibold)
                             .disabled(pattern.trimmingCharacters(in: .whitespaces).isEmpty)
                         }
                     }

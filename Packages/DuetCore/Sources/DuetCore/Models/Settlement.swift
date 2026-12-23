@@ -10,13 +10,13 @@ public enum SettlementMethod: String, Codable, Hashable, CaseIterable, Sendable,
 
     public var id: String { rawValue }
 
-    public var emoji: String {
+    public var iconName: String {
         switch self {
-        case .venmo: return "💙"
-        case .appleCash: return ""
-        case .zelle: return "💜"
-        case .bankTransfer: return "🏦"
-        case .cash: return "💵"
+        case .venmo: return "arrow.up.right.circle"
+        case .appleCash: return "apple.logo"
+        case .zelle: return "bolt.circle"
+        case .bankTransfer: return "building.columns"
+        case .cash: return "banknote"
         }
     }
 }
@@ -101,7 +101,7 @@ public struct ComputedSplit: Equatable, Sendable {
 
 /// Live household settle-up status across all shared expenses and recorded settlements.
 public struct CoupleBalanceSummary: Equatable, Sendable {
-    /// Positive => Partner B owes Partner A. Negative => Partner A owes Partner B. Zero => All Square.
+    /// Positive => Partner B owes Partner A. Negative => Partner A owes Partner B. Zero => All Settled.
     public let netOwedToPartnerA: Decimal
     public let totalSharedSpend: Decimal
     public let partnerAPaidShared: Decimal

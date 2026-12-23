@@ -46,7 +46,7 @@ struct ItemizedReceiptSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 16) {
+                VStack(spacing: 14) {
                     liveBreakdownCard
 
                     addItemCard
@@ -60,7 +60,7 @@ struct ItemizedReceiptSheet: View {
                 .padding(16)
             }
             .background(DuetTheme.canvas.ignoresSafeArea())
-            .navigationTitle("Receipt Splitter 🧾")
+            .navigationTitle("Itemize Receipt")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -72,8 +72,8 @@ struct ItemizedReceiptSheet: View {
                         DuetHaptics.success()
                         dismiss()
                     }
-                    .fontWeight(.bold)
-                    .foregroundStyle(DuetTheme.mint)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(Color.white)
                     .disabled(lineItems.isEmpty)
                 }
             }
@@ -87,19 +87,17 @@ struct ItemizedReceiptSheet: View {
     private var liveBreakdownCard: some View {
         VStack(spacing: 12) {
             HStack {
-                Text("Receipt Total")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(DuetTheme.textMuted)
+                SectionLabel("Receipt Total")
                 Spacer()
                 Text(CurrencyFormatter.format(grandTotal, currencyCode: profile.currencyCode))
-                    .font(.title2.weight(.black))
+                    .font(.title2.weight(.bold))
                     .monospacedDigit()
                     .foregroundStyle(DuetTheme.textPrimary)
             }
 
-            Divider().overlay(DuetTheme.borderSubtle)
+            Divider().overlay(DuetTheme.separator)
 
-            HStack(spacing: 12) {
+            HStack(spacing: 10) {
                 partnerPreviewBox(
                     partner: profile.partnerA,
                     totalShare: previewSplit.partnerAShare,
@@ -114,49 +112,48 @@ struct ItemizedReceiptSheet: View {
                 )
             }
         }
-        .duetCard(glow: DuetTheme.amber)
+        .duetCard()
     }
 
     private func partnerPreviewBox(partner: Partner, totalShare: Decimal, taxShare: Decimal, tipShare: Decimal) -> some View {
-        let color = Color(hex: partner.accentHex)
-        return VStack(alignment: .leading, spacing: 4) {
-            Text("\(partner.emoji) \(partner.name)")
-                .font(.caption.weight(.bold))
-                .foregroundStyle(color)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                PartnerAvatar(partner: partner, size: 18)
+                Text(partner.name)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(DuetTheme.textSecondary)
+            }
             Text(CurrencyFormatter.format(totalShare, currencyCode: profile.currencyCode))
-                .font(.headline.weight(.bold))
+                .font(.headline.weight(.semibold))
                 .monospacedDigit()
                 .foregroundStyle(DuetTheme.textPrimary)
             if taxShare > 0 || tipShare > 0 {
-                Text("incl. \(CurrencyFormatter.format(taxShare + tipShare, currencyCode: profile.currencyCode)) tax/tip")
+                Text("incl. \(CurrencyFormatter.format(taxShare + tipShare, currencyCode: profile.currencyCode)) tax & tip")
                     .font(.caption2)
                     .foregroundStyle(DuetTheme.textMuted)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(10)
-        .background(RoundedRectangle(cornerRadius: 12).fill(color.opacity(0.1)))
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(DuetTheme.surfaceElevated))
     }
 
     private var addItemCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("ADD LINE ITEM")
-                .font(.caption2.weight(.bold))
-                .tracking(1.1)
-                .foregroundStyle(DuetTheme.textMuted)
+            SectionLabel("Add Line Item")
 
-            HStack(spacing: 10) {
-                TextField("e.g. Matcha Oat Milk", text: $newItemName)
+            HStack(spacing: 8) {
+                TextField("Item description", text: $newItemName)
                     .textFieldStyle(.plain)
                     .padding(10)
-                    .background(RoundedRectangle(cornerRadius: 10).fill(DuetTheme.surfaceElevated))
+                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(DuetTheme.surfaceElevated))
 
                 TextField("$0.00", text: $newItemAmountText)
                     .keyboardType(.decimalPad)
                     .textFieldStyle(.plain)
-                    .frame(width: 90)
+                    .frame(width: 88)
                     .padding(10)
-                    .background(RoundedRectangle(cornerRadius: 10).fill(DuetTheme.surfaceElevated))
+                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(DuetTheme.surfaceElevated))
             }
 
             HStack(spacing: 6) {
@@ -167,11 +164,11 @@ struct ItemizedReceiptSheet: View {
                         DuetHaptics.tap()
                     } label: {
                         Text(option.displayName(for: profile))
-                            .font(.caption.weight(.semibold))
+                            .font(.caption.weight(.medium))
                             .foregroundStyle(selected ? DuetTheme.canvas : DuetTheme.textSecondary)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 6)
-                            .background(Capsule().fill(selected ? DuetTheme.mint : DuetTheme.surfaceElevated))
+                            .background(Capsule().fill(selected ? Color.white : DuetTheme.surfaceElevated))
                     }
                 }
 
@@ -182,7 +179,7 @@ struct ItemizedReceiptSheet: View {
                 } label: {
                     Image(systemName: "plus.circle.fill")
                         .font(.title2)
-                        .foregroundStyle(DuetTheme.mint)
+                        .foregroundStyle(Color.white)
                 }
             }
         }
@@ -191,16 +188,13 @@ struct ItemizedReceiptSheet: View {
 
     private var itemsListCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("ITEMS (\(lineItems.count))")
-                .font(.caption2.weight(.bold))
-                .tracking(1.1)
-                .foregroundStyle(DuetTheme.textMuted)
+            SectionLabel("Items (\(lineItems.count))")
 
             ForEach($lineItems) { $item in
                 HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item.name)
-                            .font(.subheadline.weight(.semibold))
+                            .font(.subheadline.weight(.medium))
                             .foregroundStyle(DuetTheme.textPrimary)
                         Menu {
                             ForEach(ItemAssignment.allCases) { opt in
@@ -210,13 +204,13 @@ struct ItemizedReceiptSheet: View {
                             }
                         } label: {
                             Text(item.assignment.displayName(for: profile))
-                                .font(.caption2.weight(.bold))
+                                .font(.caption2.weight(.semibold))
                                 .foregroundStyle(DuetTheme.cyan)
                         }
                     }
                     Spacer()
                     Text(CurrencyFormatter.format(item.amount, currencyCode: profile.currencyCode))
-                        .font(.subheadline.weight(.bold))
+                        .font(.subheadline.weight(.semibold))
                         .monospacedDigit()
                         .foregroundStyle(DuetTheme.textPrimary)
                     Button {
@@ -234,12 +228,9 @@ struct ItemizedReceiptSheet: View {
 
     private var taxAndTipCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("TAX & TIP (AUTO-PRORATED BY SUBTOTAL)")
-                .font(.caption2.weight(.bold))
-                .tracking(1.1)
-                .foregroundStyle(DuetTheme.textMuted)
+            SectionLabel("Tax & Tip (Prorated by Subtotal)")
 
-            HStack(spacing: 12) {
+            HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Tax ($)")
                         .font(.caption2)
@@ -247,7 +238,7 @@ struct ItemizedReceiptSheet: View {
                     TextField("0.00", text: $taxText)
                         .keyboardType(.decimalPad)
                         .padding(10)
-                        .background(RoundedRectangle(cornerRadius: 10).fill(DuetTheme.surfaceElevated))
+                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(DuetTheme.surfaceElevated))
                         .onChange(of: taxText) { _, val in
                             tax = Decimal(string: val) ?? 0
                         }
@@ -260,16 +251,15 @@ struct ItemizedReceiptSheet: View {
                     TextField("0.00", text: $tipText)
                         .keyboardType(.decimalPad)
                         .padding(10)
-                        .background(RoundedRectangle(cornerRadius: 10).fill(DuetTheme.surfaceElevated))
+                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(DuetTheme.surfaceElevated))
                         .onChange(of: tipText) { _, val in
                             tip = Decimal(string: val) ?? 0
                         }
                 }
             }
 
-            // Quick tip percentage presets
             HStack(spacing: 8) {
-                Text("Quick tip:")
+                Text("Tip preset")
                     .font(.caption2)
                     .foregroundStyle(DuetTheme.textMuted)
                 ForEach([15, 18, 20, 22], id: \.self) { pct in
@@ -279,11 +269,11 @@ struct ItemizedReceiptSheet: View {
                         tipText = "\(computed)"
                         DuetHaptics.tap()
                     }
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(DuetTheme.mint)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(DuetTheme.textPrimary)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
-                    .background(Capsule().fill(DuetTheme.mint.opacity(0.14)))
+                    .background(Capsule().fill(DuetTheme.surfaceElevated))
                 }
             }
         }

@@ -27,7 +27,7 @@ public struct GoalContribution: Codable, Hashable, Identifiable, Sendable {
 public struct FinancialGoal: Codable, Hashable, Identifiable, Sendable {
     public var id: UUID
     public var name: String
-    public var emoji: String
+    public var iconName: String
     public var colorHex: String
     public var targetAmount: Decimal
     public var currentAmount: Decimal
@@ -40,8 +40,8 @@ public struct FinancialGoal: Codable, Hashable, Identifiable, Sendable {
     public init(
         id: UUID = UUID(),
         name: String,
-        emoji: String,
-        colorHex: String = "#34F5C5",
+        iconName: String = "target",
+        colorHex: String = "#34D399",
         targetAmount: Decimal,
         currentAmount: Decimal = 0,
         targetDate: Date? = nil,
@@ -52,7 +52,7 @@ public struct FinancialGoal: Codable, Hashable, Identifiable, Sendable {
     ) {
         self.id = id
         self.name = name
-        self.emoji = emoji
+        self.iconName = iconName
         self.colorHex = colorHex
         self.targetAmount = max(1, targetAmount)
         self.currentAmount = max(0, currentAmount)
@@ -94,13 +94,13 @@ public struct FinancialGoal: Codable, Hashable, Identifiable, Sendable {
         return Int(ceil(rem / rate))
     }
 
-    /// Milestone badge reached (25%, 50%, 75%, 100%).
+    /// Milestone label reached (25%, 50%, 75%, 100%).
     public var milestoneBadge: String? {
         let pct = progressRatio * 100
-        if pct >= 100 { return "Goal Unlocked 🎉" }
-        if pct >= 75 { return "Final Stretch 🔥" }
-        if pct >= 50 { return "Halfway There ✨" }
-        if pct >= 25 { return "Momentum Built 🚀" }
+        if pct >= 100 { return "Completed" }
+        if pct >= 75 { return "Final stretch" }
+        if pct >= 50 { return "Halfway" }
+        if pct >= 25 { return "On track" }
         return nil
     }
 }

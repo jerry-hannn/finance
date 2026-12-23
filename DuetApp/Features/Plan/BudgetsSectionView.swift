@@ -1,7 +1,7 @@
 import SwiftUI
 import DuetCore
 
-/// Category budgets featuring Copilot-style ideal-pace needles and Monarch-style rollover carryovers.
+/// Category budgets featuring ideal-pace ticks and rollover carryovers.
 struct BudgetsSectionView: View {
     @Environment(DuetAppModel.self) private var model
     @State private var editingProgress: BudgetProgress?
@@ -9,31 +9,28 @@ struct BudgetsSectionView: View {
     var body: some View {
         let overview = model.budgetOverview
         VStack(spacing: 14) {
-            // Summary Card
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("MONTHLY BUDGET (\(model.activeLens.displayName(for: model.profile).uppercased()))")
-                            .font(.caption2.weight(.bold))
-                            .tracking(1.1)
-                            .foregroundStyle(DuetTheme.textMuted)
+                        SectionLabel("Monthly Budget · \(model.activeLens.displayName(for: model.profile))")
                         Text(model.formatWhole(overview.totalRemaining))
-                            .font(.system(size: 32, weight: .black, design: .rounded))
+                            .font(.system(size: 30, weight: .semibold))
+                            .tracking(-0.6)
                             .monospacedDigit()
-                            .foregroundStyle(overview.totalRemaining >= 0 ? DuetTheme.mint : DuetTheme.coral)
-                        Text(overview.totalRemaining >= 0 ? "left to spend" : "over monthly budget")
+                            .foregroundStyle(overview.totalRemaining >= 0 ? DuetTheme.textPrimary : DuetTheme.coral)
+                        Text(overview.totalRemaining >= 0 ? "remaining" : "over monthly budget")
                             .font(.caption)
                             .foregroundStyle(DuetTheme.textSecondary)
                     }
                     Spacer()
                     VStack(alignment: .trailing, spacing: 3) {
                         Text("\(model.formatWhole(overview.totalSpent)) / \(model.formatWhole(overview.totalEffectiveBudget))")
-                            .font(.subheadline.weight(.bold))
+                            .font(.subheadline.weight(.semibold))
                             .monospacedDigit()
                             .foregroundStyle(DuetTheme.textPrimary)
-                        Text("Day pace: \(Int(overview.idealPaceRatio * 100))%")
+                        Text("Ideal pace \(Int(overview.idealPaceRatio * 100))%")
                             .font(.caption2)
-                            .foregroundStyle(DuetTheme.cyan)
+                            .foregroundStyle(DuetTheme.textMuted)
                     }
                 }
 
@@ -41,63 +38,70 @@ struct BudgetsSectionView: View {
                     ratio: overview.progressRatio,
                     idealRatio: overview.idealPaceRatio,
                     tint: color(for: overview.overallStatus),
-                    height: 11
+                    height: 8
                 )
             }
-            .duetCard(glow: color(for: overview.overallStatus))
+            .duetCard()
 
-            // Category rows
-            ForEach(overview.items) { item in
-                Button {
-                    editingProgress = item
-                    DuetHaptics.tap()
-                } label: {
-                    VStack(spacing: 10) {
-                        HStack(spacing: 12) {
-                            CategoryBadge(category: item.category, size: 38)
-                            VStack(alignment: .leading, spacing: 2) {
-                                HStack(spacing: 6) {
-                                    Text(item.category.name)
-                                        .font(.subheadline.weight(.bold))
-                                        .foregroundStyle(DuetTheme.textPrimary)
-                                    if item.budgetItem.rolloverEnabled {
-                                        Text(item.rolloverAmount >= 0
-                                             ? "↻ +\(model.formatWhole(item.rolloverAmount))"
-                                             : "↻ \(model.formatWhole(item.rolloverAmount))")
-                                            .font(.caption2.weight(.bold))
-                                            .foregroundStyle(DuetTheme.cyan)
-                                            .padding(.horizontal, 6)
-                                            .padding(.vertical, 2)
-                                            .background(Capsule().fill(DuetTheme.cyan.opacity(0.14)))
-                                    }
-                                }
-                                Text("\(model.formatWhole(item.spent)) of \(model.formatWhole(item.effectiveLimit))")
-                                    .font(.caption)
-                                    .foregroundStyle(DuetTheme.textSecondary)
-                            }
-                            Spacer()
-                            VStack(alignment: .trailing, spacing: 2) {
-                                Text(model.formatWhole(item.remaining))
-                                    .font(.subheadline.weight(.bold))
-                                    .monospacedDigit()
-                                    .foregroundStyle(item.remaining >= 0 ? DuetTheme.textPrimary : DuetTheme.coral)
-                                Text(item.status.label)
-                                    .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(color(for: item.status))
-                            }
-                        }
-
-                        budgetProgressBar(
-                            ratio: item.progressRatio,
-                            idealRatio: item.idealPaceRatio,
-                            tint: color(for: item.status),
-                            height: 7
-                        )
+            // Grouped categories card
+            VStack(spacing: 0) {
+                ForEach(Array(overview.items.enumerated()), id: \.element.id) { idx, item in
+                    if idx > 0 {
+                        Divider().overlay(DuetTheme.separator).padding(.horizontal, 14)
                     }
-                    .duetCard(padding: 14)
+                    Button {
+                        editingProgress = item
+                        DuetHaptics.tap()
+                    } label: {
+                        VStack(spacing: 10) {
+                            HStack(spacing: 12) {
+                                CategoryBadge(category: item.category, size: 36)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    HStack(spacing: 6) {
+                                        Text(item.category.name)
+                                            .font(.subheadline.weight(.medium))
+                                            .foregroundStyle(DuetTheme.textPrimary)
+                                        if item.budgetItem.rolloverEnabled {
+                                            Text(item.rolloverAmount >= 0
+                                                 ? "+\(model.formatWhole(item.rolloverAmount)) rollover"
+                                                 : "\(model.formatWhole(item.rolloverAmount)) rollover")
+                                                .font(.caption2.weight(.medium))
+                                                .foregroundStyle(DuetTheme.cyan)
+                                        }
+                                    }
+                                    Text("\(model.formatWhole(item.spent)) of \(model.formatWhole(item.effectiveLimit))")
+                                        .font(.caption)
+                                        .foregroundStyle(DuetTheme.textSecondary)
+                                }
+                                Spacer()
+                                VStack(alignment: .trailing, spacing: 2) {
+                                    Text(model.formatWhole(item.remaining))
+                                        .font(.subheadline.weight(.semibold))
+                                        .monospacedDigit()
+                                        .foregroundStyle(item.remaining >= 0 ? DuetTheme.textPrimary : DuetTheme.coral)
+                                    Text(item.status.label)
+                                        .font(.caption2.weight(.medium))
+                                        .foregroundStyle(color(for: item.status))
+                                }
+                            }
+
+                            budgetProgressBar(
+                                ratio: item.progressRatio,
+                                idealRatio: item.idealPaceRatio,
+                                tint: color(for: item.status),
+                                height: 5
+                            )
+                        }
+                        .padding(14)
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
+            .background(
+                RoundedRectangle(cornerRadius: DuetTheme.cardRadius, style: .continuous)
+                    .fill(DuetTheme.surface)
+                    .overlay(RoundedRectangle(cornerRadius: DuetTheme.cardRadius, style: .continuous).strokeBorder(DuetTheme.borderSubtle, lineWidth: 0.75))
+            )
         }
         .sheet(item: $editingProgress) { progress in
             EditBudgetSheet(progress: progress)
@@ -109,19 +113,18 @@ struct BudgetsSectionView: View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
                 Capsule()
-                    .fill(Color.white.opacity(0.08))
+                    .fill(Color.white.opacity(0.07))
                     .frame(height: height)
 
                 Capsule()
                     .fill(tint)
-                    .frame(width: min(geo.size.width, max(6, geo.size.width * min(ratio, 1.0))), height: height)
+                    .frame(width: min(geo.size.width, max(4, geo.size.width * min(ratio, 1.0))), height: height)
 
-                // Copilot-style vertical "today" pace marker
                 if idealRatio > 0 && idealRatio < 1 {
-                    RoundedRectangle(cornerRadius: 2)
-                        .fill(Color.white.opacity(0.85))
-                        .frame(width: 2, height: height + 6)
-                        .offset(x: geo.size.width * idealRatio - 1)
+                    RoundedRectangle(cornerRadius: 1)
+                        .fill(Color.white.opacity(0.65))
+                        .frame(width: 1.5, height: height + 6)
+                        .offset(x: geo.size.width * idealRatio - 0.75)
                 }
             }
         }
@@ -156,9 +159,9 @@ struct EditBudgetSheet: View {
             Form {
                 Section("Category") {
                     HStack(spacing: 12) {
-                        CategoryBadge(category: progress.category, size: 38)
+                        CategoryBadge(category: progress.category, size: 34)
                         Text(progress.category.name)
-                            .font(.headline)
+                            .font(.subheadline.weight(.semibold))
                     }
                 }
 
@@ -195,7 +198,7 @@ struct EditBudgetSheet: View {
                         DuetHaptics.success()
                         dismiss()
                     }
-                    .fontWeight(.bold)
+                    .fontWeight(.semibold)
                 }
             }
         }

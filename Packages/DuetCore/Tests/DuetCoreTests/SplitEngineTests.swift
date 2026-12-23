@@ -11,8 +11,8 @@ final class SplitEngineTests: XCTestCase {
         // 60% Alex ($6,000), 40% Maya ($4,000) for crisp proportional math tests.
         profile = CoupleProfile(
             householdName: "Alex & Maya",
-            partnerA: Partner(role: .partnerA, name: "Alex", emoji: "🧢", accentHex: "#34F5C5", monthlyNetIncome: 6000),
-            partnerB: Partner(role: .partnerB, name: "Maya", emoji: "✨", accentHex: "#B58CFF", monthlyNetIncome: 4000)
+            partnerA: Partner(role: .partnerA, name: "Alex", initials: "A", accentHex: "#34D399", monthlyNetIncome: 6000),
+            partnerB: Partner(role: .partnerB, name: "Maya", initials: "M", accentHex: "#A78BFA", monthlyNetIncome: 4000)
         )
     }
 
@@ -168,8 +168,8 @@ final class SplitEngineTests: XCTestCase {
 
     func testFairSplitFallsBackTo5050WhenCombinedIncomeIsZero() {
         let zeroProfile = CoupleProfile(
-            partnerA: Partner(role: .partnerA, name: "A", emoji: "🧢", accentHex: "#34F5C5", monthlyNetIncome: 0),
-            partnerB: Partner(role: .partnerB, name: "B", emoji: "✨", accentHex: "#B58CFF", monthlyNetIncome: 0)
+            partnerA: Partner(role: .partnerA, name: "A", initials: "A", accentHex: "#34D399", monthlyNetIncome: 0),
+            partnerB: Partner(role: .partnerB, name: "B", initials: "B", accentHex: "#A78BFA", monthlyNetIncome: 0)
         )
         let tx = Transaction(merchant: "Utilities", amount: 100, categoryId: DefaultCategories.utilitiesId, accountId: accountId, paidBy: .partnerA, split: .fair)
         let result = SplitEngine.computeSplit(for: tx, profile: zeroProfile)

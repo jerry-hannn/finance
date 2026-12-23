@@ -1,19 +1,19 @@
 import SwiftUI
 import DuetCore
 
-/// Allows couples to inspect and create custom emoji spending categories with default split modes.
+/// Allows couples to inspect and create custom spending categories with SF Symbol icons and default split modes.
 struct ManageCategoriesView: View {
     @Environment(DuetAppModel.self) private var model
     @State private var showAddCategory = false
 
     @State private var name = ""
-    @State private var emoji = "🐶"
-    @State private var colorHex = "#34F5C5"
+    @State private var iconName = "tag.fill"
+    @State private var colorHex = "#34D399"
     @State private var group: CategoryGroup = .lifestyle
     @State private var defaultSplit: SplitMode = .even
     @State private var monthlyLimitText = "150"
 
-    private let palette = ["#34F5C5", "#4CC9F0", "#B58CFF", "#FF6B8B", "#FFD166", "#FB923C", "#A3E635"]
+    private let palette = ["#34D399", "#60A5FA", "#A78BFA", "#F87171", "#FBBF24", "#FB923C", "#A3E635"]
 
     var body: some View {
         List {
@@ -23,10 +23,10 @@ struct ManageCategoriesView: View {
                     Section(grp.rawValue) {
                         ForEach(cats) { cat in
                             HStack(spacing: 12) {
-                                CategoryBadge(category: cat, size: 36)
+                                CategoryBadge(category: cat, size: 34)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(cat.name)
-                                        .font(.subheadline.weight(.semibold))
+                                        .font(.subheadline.weight(.medium))
                                         .foregroundStyle(DuetTheme.textPrimary)
                                     if let def = cat.defaultSplitMode {
                                         Text("Default: \(def.displayName)")
@@ -55,17 +55,16 @@ struct ManageCategoriesView: View {
                 Button {
                     showAddCategory = true
                 } label: {
-                    Image(systemName: "plus.circle.fill")
-                        .foregroundStyle(DuetTheme.mint)
+                    Image(systemName: "plus")
+                        .foregroundStyle(Color.white)
                 }
             }
         }
         .sheet(isPresented: $showAddCategory) {
             NavigationStack {
                 Form {
-                    Section("Category Identity") {
-                        TextField("Name (e.g. Dog & Vet, Concerts)", text: $name)
-                        TextField("Emoji", text: $emoji)
+                    Section("Category Details") {
+                        TextField("Name (e.g. Pets, Concerts)", text: $name)
                         Picker("Group", selection: $group) {
                             ForEach([CategoryGroup.essentials, .lifestyle, .personal, .travel]) { g in
                                 Text(g.rawValue).tag(g)
@@ -73,10 +72,29 @@ struct ManageCategoriesView: View {
                         }
                     }
 
-                    Section("Couple Defaults") {
+                    Section("Icon") {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 40), spacing: 10)], spacing: 10) {
+                            ForEach(DefaultCategories.availableSymbolIcons, id: \.self) { icon in
+                                let selected = iconName == icon
+                                Button {
+                                    iconName = icon
+                                } label: {
+                                    Image(systemName: icon)
+                                        .font(.subheadline)
+                                        .foregroundStyle(selected ? DuetTheme.canvas : DuetTheme.textSecondary)
+                                        .frame(width: 36, height: 36)
+                                        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(selected ? Color.white : DuetTheme.surfaceElevated))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
+
+                    Section("Defaults") {
                         Picker("Default Split", selection: $defaultSplit) {
                             ForEach([SplitMode.even, .incomeProportional, .personal, .treat]) { m in
-                                Text("\(m.emoji) \(m.displayName)").tag(m)
+                                Text(m.displayName).tag(m)
                             }
                         }
                         HStack {
@@ -91,8 +109,8 @@ struct ManageCategoriesView: View {
                             ForEach(palette, id: \.self) { hex in
                                 Circle()
                                     .fill(Color(hex: hex))
-                                    .frame(width: 28, height: 28)
-                                    .overlay(Circle().strokeBorder(.white, lineWidth: colorHex == hex ? 3 : 0))
+                                    .frame(width: 26, height: 26)
+                                    .overlay(Circle().strokeBorder(.white, lineWidth: colorHex == hex ? 2.5 : 0))
                                     .onTapGesture { colorHex = hex }
                             }
                         }
@@ -109,7 +127,7 @@ struct ManageCategoriesView: View {
                             guard !clean.isEmpty else { return }
                             let cat = FinanceCategory(
                                 name: clean,
-                                emoji: emoji.isEmpty ? "✨" : emoji,
+                                iconName: iconName,
                                 colorHex: colorHex,
                                 group: group,
                                 defaultSplitMode: defaultSplit
@@ -122,7 +140,7 @@ struct ManageCategoriesView: View {
                             DuetHaptics.success()
                             showAddCategory = false
                         }
-                        .fontWeight(.bold)
+                        .fontWeight(.semibold)
                         .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
                 }

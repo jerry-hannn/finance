@@ -22,23 +22,23 @@ public enum AccountType: String, Codable, Hashable, CaseIterable, Sendable, Iden
         case .investment: return "Brokerage"
         case .retirement: return "Retirement"
         case .crypto: return "Crypto"
-        case .property: return "Property & Assets"
-        case .loan: return "Loan & Debt"
-        case .cash: return "Cash & Wallet"
+        case .property: return "Property"
+        case .loan: return "Loan"
+        case .cash: return "Cash"
         }
     }
 
-    public var emoji: String {
+    public var iconName: String {
         switch self {
-        case .checking: return "🏦"
-        case .savings: return "🐷"
-        case .creditCard: return "💳"
-        case .investment: return "📈"
-        case .retirement: return "🌴"
-        case .crypto: return "🪙"
-        case .property: return "🏡"
-        case .loan: return "🎓"
-        case .cash: return "💵"
+        case .checking: return "building.columns"
+        case .savings: return "banknote"
+        case .creditCard: return "creditcard"
+        case .investment: return "chart.line.uptrend.xyaxis"
+        case .retirement: return "shield.lefthalf.filled"
+        case .crypto: return "bitcoinsign.circle"
+        case .property: return "house"
+        case .loan: return "doc.text"
+        case .cash: return "dollarsign.circle"
         }
     }
 
@@ -97,23 +97,23 @@ public struct BalanceSnapshot: Codable, Hashable, Identifiable, Sendable {
 
 /// Asset classes for Investment Portfolio allocation charts.
 public enum AssetClass: String, Codable, Hashable, CaseIterable, Sendable, Identifiable {
-    case usEquity = "US Stocks & ETFs"
+    case usEquity = "US Equities"
     case intlEquity = "International"
-    case bonds = "Bonds & Fixed"
+    case bonds = "Fixed Income"
     case crypto = "Crypto"
-    case cash = "Cash & Money Market"
-    case realEstate = "REITs & Real Estate"
+    case cash = "Cash & Treasury"
+    case realEstate = "Real Estate"
 
     public var id: String { rawValue }
 
     public var colorHex: String {
         switch self {
-        case .usEquity: return "#34F5C5"
-        case .intlEquity: return "#4CC9F0"
-        case .bonds: return "#B58CFF"
-        case .crypto: return "#FFD166"
-        case .cash: return "#94A3B8"
-        case .realEstate: return "#FF6B8B"
+        case .usEquity: return "#34D399"
+        case .intlEquity: return "#60A5FA"
+        case .bonds: return "#A78BFA"
+        case .crypto: return "#FBBF24"
+        case .cash: return "#9CA3AF"
+        case .realEstate: return "#F87171"
         }
     }
 }

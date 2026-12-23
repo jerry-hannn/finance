@@ -1,7 +1,7 @@
 import Foundation
 
-/// Seeds a rich, realistic Gen-Z couple ("Alex 🧢 & Maya ✨") so users can immediately explore
-/// Monarch + Copilot + Next-Gen Expense Splitting features on first launch.
+/// Seeds a realistic couple ("Alex & Maya") so users can immediately explore
+/// budgets, net worth, itemized receipts, swipe review, and monthly recaps on first launch.
 public enum DemoDataFactory {
 
     public static func makeDemoWorkspace(referenceDate: Date = Date(), calendar: Calendar = .current) -> DuetWorkspaceData {
@@ -10,16 +10,16 @@ public enum DemoDataFactory {
             partnerA: Partner(
                 role: .partnerA,
                 name: "Alex",
-                emoji: "🧢",
-                accentHex: "#34F5C5",
+                initials: "A",
+                accentHex: "#34D399",
                 monthlyNetIncome: 5800,
                 venmoHandle: "@alex-k"
             ),
             partnerB: Partner(
                 role: .partnerB,
                 name: "Maya",
-                emoji: "✨",
-                accentHex: "#B58CFF",
+                initials: "M",
+                accentHex: "#A78BFA",
                 monthlyNetIncome: 4200,
                 venmoHandle: "@maya-lin"
             ),
@@ -46,7 +46,7 @@ public enum DemoDataFactory {
             calendar.date(byAdding: .day, value: d, to: referenceDate) ?? referenceDate
         }
 
-        // MARK: - Accounts (with 6-month history for rich Net Worth charts)
+        // MARK: - Accounts (with 6-month history for Net Worth charts)
         let jointHYSAId = UUID()
         let alexCheckingId = UUID()
         let mayaCheckingId = UUID()
@@ -69,7 +69,7 @@ public enum DemoDataFactory {
         let accounts: [Account] = [
             Account(
                 id: jointHYSAId,
-                name: "Our Adventure HYSA",
+                name: "Joint High-Yield Savings",
                 institution: "SoFi",
                 type: .savings,
                 ownership: .joint,
@@ -134,7 +134,7 @@ public enum DemoDataFactory {
             ),
             Account(
                 id: alexBrokerageId,
-                name: "Alex Fidelity + 401k",
+                name: "Fidelity Brokerage",
                 institution: "Fidelity",
                 type: .investment,
                 ownership: .partnerA,
@@ -158,7 +158,7 @@ public enum DemoDataFactory {
             ),
             Account(
                 id: alexCryptoId,
-                name: "Coinbase Vault",
+                name: "Coinbase",
                 institution: "Coinbase",
                 type: .crypto,
                 ownership: .partnerA,
@@ -170,7 +170,7 @@ public enum DemoDataFactory {
             ),
             Account(
                 id: mayaLoanId,
-                name: "Federal Student Loan",
+                name: "Student Loan",
                 institution: "Nelnet",
                 type: .loan,
                 ownership: .partnerB,
@@ -195,36 +195,34 @@ public enum DemoDataFactory {
             InvestmentHolding(accountId: alexCryptoId, symbol: "ETH", name: "Ethereum", assetClass: .crypto, shares: Decimal(string: "0.60")!, averageCostBasis: 2800, currentPrice: 3300, lastUpdated: referenceDate)
         ]
 
-        // MARK: - Itemized Trader Joe's Receipt (Showcases Better Expense Splitting!)
+        // MARK: - Itemized Receipts
         let tjItems: [ReceiptLineItem] = [
             ReceiptLineItem(name: "Organic Avocados & Greens", amount: 24.50, assignment: .sharedEven),
             ReceiptLineItem(name: "Wild Salmon & Dumplings", amount: 36.00, assignment: .sharedEven),
-            ReceiptLineItem(name: "Alex's Cold Brew & Protein", amount: 26.80, assignment: .partnerA),
-            ReceiptLineItem(name: "Maya's Matcha & Oat Milk", amount: 18.40, assignment: .partnerB),
-            ReceiptLineItem(name: "Olive Oil & Pasta Pantry", amount: 22.30, assignment: .sharedFair)
+            ReceiptLineItem(name: "Cold Brew & Protein", amount: 26.80, assignment: .partnerA),
+            ReceiptLineItem(name: "Matcha & Oat Milk", amount: 18.40, assignment: .partnerB),
+            ReceiptLineItem(name: "Olive Oil & Pantry Staples", amount: 22.30, assignment: .sharedFair)
         ]
         let tjTax: Decimal = 7.45
         let tjTotal = SplitEngine.receiptTotal(lineItems: tjItems, tax: tjTax, tip: 0)
 
         let dinnerItems: [ReceiptLineItem] = [
             ReceiptLineItem(name: "Spicy Miso Ramen x2", amount: 38.00, assignment: .sharedEven),
-            ReceiptLineItem(name: "Crispy Gyoza Appetizer", amount: 14.00, assignment: .sharedEven),
-            ReceiptLineItem(name: "Alex's Sapporo Draft", amount: 9.00, assignment: .partnerA),
-            ReceiptLineItem(name: "Maya's Yuzu Mocktail", amount: 11.00, assignment: .partnerB)
+            ReceiptLineItem(name: "Crispy Gyoza", amount: 14.00, assignment: .sharedEven),
+            ReceiptLineItem(name: "Sapporo Draft", amount: 9.00, assignment: .partnerA),
+            ReceiptLineItem(name: "Yuzu Spritz", amount: 11.00, assignment: .partnerB)
         ]
         let dinnerTax: Decimal = 6.30
         let dinnerTip: Decimal = 14.40
         let dinnerTotal = SplitEngine.receiptTotal(lineItems: dinnerItems, tax: dinnerTax, tip: dinnerTip)
 
-        // MARK: - Current Month & Prior 2 Months Transactions
+        // MARK: - Transactions
         var transactions: [Transaction] = [
-            // Current month incomes
             Transaction(date: monthsAgo(0, day: 1), merchant: "Stripe Payroll", amount: 2900, kind: .income, categoryId: DefaultCategories.paycheckId, accountId: alexCheckingId, paidBy: .partnerA, isReviewed: true, isRecurring: true),
             Transaction(date: monthsAgo(0, day: 15), merchant: "Stripe Payroll", amount: 2900, kind: .income, categoryId: DefaultCategories.paycheckId, accountId: alexCheckingId, paidBy: .partnerA, isReviewed: true, isRecurring: true),
             Transaction(date: monthsAgo(0, day: 1), merchant: "Figma Payroll", amount: 2100, kind: .income, categoryId: DefaultCategories.paycheckId, accountId: mayaCheckingId, paidBy: .partnerB, isReviewed: true, isRecurring: true),
             Transaction(date: monthsAgo(0, day: 15), merchant: "Figma Payroll", amount: 2100, kind: .income, categoryId: DefaultCategories.paycheckId, accountId: mayaCheckingId, paidBy: .partnerB, isReviewed: true, isRecurring: true),
 
-            // Current month shared & personal expenses (mix of reviewed & unreviewed for Swipe Review!)
             Transaction(
                 date: monthsAgo(0, day: 1),
                 merchant: "Avalon Lofts Rent",
@@ -237,7 +235,7 @@ public enum DemoDataFactory {
                 isReviewed: true,
                 isRecurring: true,
                 tags: ["housing", "fair-split"],
-                notes: "Split 58/42 by income ratio 🏠"
+                notes: "Split 58/42 by net income ratio"
             ),
             Transaction(
                 date: daysAgo(1),
@@ -250,8 +248,8 @@ public enum DemoDataFactory {
                 split: SplitConfiguration(mode: .itemizedReceipt, lineItems: tjItems, receiptTax: tjTax, receiptTip: 0),
                 isReviewed: false,
                 tags: ["groceries", "receipt"],
-                notes: "Sunday meal prep haul 🥑",
-                reactions: [PartnerReaction(partner: .partnerA, emoji: "🔥", comment: "Those dumplings hit every time")]
+                notes: "Weekly grocery run",
+                reactions: [PartnerReaction(partner: .partnerA, iconName: "hand.thumbsup.fill", comment: "Got the dumplings again")]
             ),
             Transaction(
                 date: daysAgo(2),
@@ -264,8 +262,8 @@ public enum DemoDataFactory {
                 split: SplitConfiguration(mode: .itemizedReceipt, lineItems: dinnerItems, receiptTax: dinnerTax, receiptTip: dinnerTip),
                 isReviewed: false,
                 tags: ["date-night"],
-                notes: "Friday night ramen date 🍜",
-                reactions: [PartnerReaction(partner: .partnerB, emoji: "❤️", comment: "10/10 cozy vibe")]
+                notes: "Friday dinner",
+                reactions: [PartnerReaction(partner: .partnerB, iconName: "heart.fill", comment: "Worth the wait")]
             ),
             Transaction(
                 date: daysAgo(3),
@@ -278,7 +276,7 @@ public enum DemoDataFactory {
                 split: .treat,
                 isReviewed: true,
                 tags: ["treat"],
-                notes: "Cream tops on me ✨"
+                notes: "Morning coffee on Maya"
             ),
             Transaction(
                 date: daysAgo(4),
@@ -318,7 +316,7 @@ public enum DemoDataFactory {
             ),
             Transaction(
                 date: daysAgo(7),
-                merchant: "Equinox / Pilates ClassPass",
+                merchant: "ClassPass Studio",
                 amount: 139.00,
                 kind: .expense,
                 categoryId: DefaultCategories.wellnessId,
@@ -352,7 +350,7 @@ public enum DemoDataFactory {
             ),
             Transaction(
                 date: daysAgo(10),
-                merchant: "Uber / Metro Pass",
+                merchant: "Uber & Metro",
                 amount: 84.00,
                 kind: .expense,
                 categoryId: DefaultCategories.transitId,
@@ -363,7 +361,7 @@ public enum DemoDataFactory {
             ),
             Transaction(
                 date: daysAgo(11),
-                merchant: "Alamo Drafthouse Cinema",
+                merchant: "Alamo Drafthouse",
                 amount: 68.50,
                 kind: .expense,
                 categoryId: DefaultCategories.dateNightId,
@@ -371,11 +369,11 @@ public enum DemoDataFactory {
                 paidBy: .partnerA,
                 split: .treat,
                 isReviewed: true,
-                notes: "My treat for movie night 🍿"
+                notes: "Movie tickets on Alex"
             ),
             Transaction(
                 date: daysAgo(12),
-                merchant: "IKEA Home Accent",
+                merchant: "IKEA Home",
                 amount: 124.00,
                 kind: .expense,
                 categoryId: DefaultCategories.homeId,
@@ -383,11 +381,11 @@ public enum DemoDataFactory {
                 paidBy: .partnerB,
                 split: .even,
                 isReviewed: true,
-                notes: "Warm floor lamp & planters 🪴"
+                notes: "Floor lamp and planters"
             ),
             Transaction(
                 date: daysAgo(14),
-                merchant: "Sephora Pickup (For Maya)",
+                merchant: "Sephora Pickup",
                 amount: 54.00,
                 kind: .expense,
                 categoryId: DefaultCategories.shoppingId,
@@ -395,11 +393,11 @@ public enum DemoDataFactory {
                 paidBy: .partnerA,
                 split: .paidForPartner,
                 isReviewed: true,
-                notes: "Grabbed on my way home 🤝"
+                notes: "Picked up for Maya"
             )
         ]
 
-        // Add 2 prior months of realistic data so Rollover Budgets, Ghost Pace Line, and 3-Month Cashflow Charts pop!
+        // Prior 2 months for rollover budgets, ghost pace curve, and cashflow history
         for m in 1...2 {
             let rentSettled = SplitConfiguration(mode: .incomeProportional, isSettled: true)
             let evenSettled = SplitConfiguration(mode: .even, isSettled: true)
@@ -411,9 +409,9 @@ public enum DemoDataFactory {
                 Transaction(date: monthsAgo(m, day: 8), merchant: "ConEd Electric & Fiber", amount: 142, kind: .expense, categoryId: DefaultCategories.utilitiesId, accountId: mayaCheckingId, paidBy: .partnerB, split: evenSettled, isReviewed: true),
                 Transaction(date: monthsAgo(m, day: 12), merchant: "Osteria Dinner", amount: 145, kind: .expense, categoryId: DefaultCategories.dateNightId, accountId: alexSapphireId, paidBy: .partnerA, split: evenSettled, isReviewed: true),
                 Transaction(date: monthsAgo(m, day: 15), merchant: "Whole Foods Market", amount: 215, kind: .expense, categoryId: DefaultCategories.groceriesId, accountId: alexSapphireId, paidBy: .partnerA, split: evenSettled, isReviewed: true),
-                Transaction(date: monthsAgo(m, day: 18), merchant: "Takeout & Thai", amount: 162, kind: .expense, categoryId: DefaultCategories.diningId, accountId: mayaAmexId, paidBy: .partnerB, split: evenSettled, isReviewed: true),
-                Transaction(date: monthsAgo(m, day: 21), merchant: "Matcha & Cafes", amount: 78, kind: .expense, categoryId: DefaultCategories.coffeeId, accountId: mayaAmexId, paidBy: .partnerB, split: .personal, isReviewed: true),
-                Transaction(date: monthsAgo(m, day: 23), merchant: "Spotify + Streaming", amount: 64, kind: .expense, categoryId: DefaultCategories.subscriptionsId, accountId: alexSapphireId, paidBy: .partnerA, split: evenSettled, isReviewed: true),
+                Transaction(date: monthsAgo(m, day: 18), merchant: "Thai Takeout", amount: 162, kind: .expense, categoryId: DefaultCategories.diningId, accountId: mayaAmexId, paidBy: .partnerB, split: evenSettled, isReviewed: true),
+                Transaction(date: monthsAgo(m, day: 21), merchant: "Coffee Shops", amount: 78, kind: .expense, categoryId: DefaultCategories.coffeeId, accountId: mayaAmexId, paidBy: .partnerB, split: .personal, isReviewed: true),
+                Transaction(date: monthsAgo(m, day: 23), merchant: "Streaming Services", amount: 64, kind: .expense, categoryId: DefaultCategories.subscriptionsId, accountId: alexSapphireId, paidBy: .partnerA, split: evenSettled, isReviewed: true),
                 Transaction(date: monthsAgo(m, day: 25), merchant: "Transit & Rides", amount: 135, kind: .expense, categoryId: DefaultCategories.transitId, accountId: alexSapphireId, paidBy: .partnerA, split: evenSettled, isReviewed: true),
                 Transaction(date: monthsAgo(m, day: 26), merchant: "Gym & Pilates", amount: 189, kind: .expense, categoryId: DefaultCategories.wellnessId, accountId: mayaAmexId, paidBy: .partnerB, split: .personal, isReviewed: true)
             ])
@@ -421,29 +419,18 @@ public enum DemoDataFactory {
 
         transactions.sort { $0.date > $1.date }
 
-        // MARK: - Settlements (Maya paid partial toward rent so a realistic live tab remains!)
-        let settlements: [Settlement] = [
+        let activeSettlements: [Settlement] = [
             Settlement(
                 date: monthsAgo(0, day: 3),
                 fromPartner: .partnerB,
                 toPartner: .partnerA,
                 amount: 1000.00,
                 method: .venmo,
-                note: "Rent transfer for the month 🏠"
-            ),
-            Settlement(
-                date: monthsAgo(1, day: 28),
-                fromPartner: .partnerB,
-                toPartner: .partnerA,
-                amount: 1120.00,
-                method: .appleCash,
-                note: "Last month settle-up ✨"
+                note: "Monthly rent transfer"
             )
         ]
-        // Note: Remove the older month settlement from affecting unsettled current-month balance by only keeping active current-month settlement:
-        let activeSettlements = [settlements[0]]
 
-        // MARK: - Budgets (Monarch Rollover + Copilot Pacing)
+        // MARK: - Budgets
         let budgets: [BudgetItem] = [
             BudgetItem(categoryId: DefaultCategories.rentId, monthlyLimit: 2650, rolloverEnabled: false),
             BudgetItem(categoryId: DefaultCategories.utilitiesId, monthlyLimit: 180, rolloverEnabled: false),
@@ -460,20 +447,20 @@ public enum DemoDataFactory {
 
         // MARK: - Recurring Bills & Subscriptions
         let recurringItems: [RecurringItem] = [
-            RecurringItem(name: "Avalon Lofts Rent", emoji: "🏠", amount: 2650, frequency: .monthly, nextDueDate: daysAhead(9), categoryId: DefaultCategories.rentId, accountId: alexCheckingId, paidBy: .partnerA, split: .fair, isSubscription: false),
-            RecurringItem(name: "ConEd Electric & Fiber", emoji: "⚡️", amount: 148, frequency: .monthly, nextDueDate: daysAhead(4), categoryId: DefaultCategories.utilitiesId, accountId: mayaCheckingId, paidBy: .partnerB, split: .even, isSubscription: false),
-            RecurringItem(name: "Spotify Duo", emoji: "🎧", amount: 16.99, frequency: .monthly, nextDueDate: daysAhead(6), categoryId: DefaultCategories.subscriptionsId, accountId: alexSapphireId, paidBy: .partnerA, split: .even, isSubscription: true),
-            RecurringItem(name: "Netflix + Hulu Bundle", emoji: "🎬", amount: 31.99, frequency: .monthly, nextDueDate: daysAhead(12), categoryId: DefaultCategories.subscriptionsId, accountId: mayaAmexId, paidBy: .partnerB, split: .even, isSubscription: true),
-            RecurringItem(name: "iCloud+ 2TB Family", emoji: "☁️", amount: 9.99, frequency: .monthly, nextDueDate: daysAhead(15), categoryId: DefaultCategories.subscriptionsId, accountId: alexSapphireId, paidBy: .partnerA, split: .even, isSubscription: true),
-            RecurringItem(name: "ClassPass Studio", emoji: "🧘", amount: 79.00, frequency: .monthly, nextDueDate: daysAhead(18), categoryId: DefaultCategories.wellnessId, accountId: mayaAmexId, paidBy: .partnerB, split: .personal, isSubscription: true)
+            RecurringItem(name: "Avalon Lofts Rent", iconName: "house.fill", amount: 2650, frequency: .monthly, nextDueDate: daysAhead(9), categoryId: DefaultCategories.rentId, accountId: alexCheckingId, paidBy: .partnerA, split: .fair, isSubscription: false),
+            RecurringItem(name: "ConEd Electric & Fiber", iconName: "bolt.fill", amount: 148, frequency: .monthly, nextDueDate: daysAhead(4), categoryId: DefaultCategories.utilitiesId, accountId: mayaCheckingId, paidBy: .partnerB, split: .even, isSubscription: false),
+            RecurringItem(name: "Spotify Duo", iconName: "headphones", amount: 16.99, frequency: .monthly, nextDueDate: daysAhead(6), categoryId: DefaultCategories.subscriptionsId, accountId: alexSapphireId, paidBy: .partnerA, split: .even, isSubscription: true),
+            RecurringItem(name: "Netflix & Hulu", iconName: "tv", amount: 31.99, frequency: .monthly, nextDueDate: daysAhead(12), categoryId: DefaultCategories.subscriptionsId, accountId: mayaAmexId, paidBy: .partnerB, split: .even, isSubscription: true),
+            RecurringItem(name: "iCloud+ 2TB", iconName: "icloud.fill", amount: 9.99, frequency: .monthly, nextDueDate: daysAhead(15), categoryId: DefaultCategories.subscriptionsId, accountId: alexSapphireId, paidBy: .partnerA, split: .even, isSubscription: true),
+            RecurringItem(name: "ClassPass Studio", iconName: "figure.run", amount: 79.00, frequency: .monthly, nextDueDate: daysAhead(18), categoryId: DefaultCategories.wellnessId, accountId: mayaAmexId, paidBy: .partnerB, split: .personal, isSubscription: true)
         ]
 
         // MARK: - Shared Couple Goals
         let goals: [FinancialGoal] = [
             FinancialGoal(
                 name: "Tokyo & Kyoto 2027",
-                emoji: "🇯🇵",
-                colorHex: "#FF6B8B",
+                iconName: "airplane",
+                colorHex: "#60A5FA",
                 targetAmount: 6500,
                 currentAmount: 4250,
                 targetDate: calendar.date(byAdding: .month, value: 6, to: referenceDate),
@@ -481,16 +468,16 @@ public enum DemoDataFactory {
                 ownership: .joint,
                 linkedAccountId: jointHYSAId,
                 contributions: [
-                    GoalContribution(date: daysAgo(5), partner: .partnerA, amount: 250, note: "Ramen & Shinkansen fund 🚄"),
-                    GoalContribution(date: daysAgo(5), partner: .partnerB, amount: 200, note: "Kyoto ryokan savings ✨"),
+                    GoalContribution(date: daysAgo(5), partner: .partnerA, amount: 250, note: "Flights & rail pass"),
+                    GoalContribution(date: daysAgo(5), partner: .partnerB, amount: 200, note: "Kyoto hotel fund"),
                     GoalContribution(date: monthsAgo(1, day: 15), partner: .partnerA, amount: 2200, note: "Bonus transfer"),
-                    GoalContribution(date: monthsAgo(1, day: 15), partner: .partnerB, amount: 1600, note: "Initial trip deposit")
+                    GoalContribution(date: monthsAgo(1, day: 15), partner: .partnerB, amount: 1600, note: "Initial deposit")
                 ]
             ),
             FinancialGoal(
-                name: "6-Month Safety Net",
-                emoji: "🛡️",
-                colorHex: "#34F5C5",
+                name: "6-Month Emergency Fund",
+                iconName: "shield.checkered",
+                colorHex: "#34D399",
                 targetAmount: 20000,
                 currentAmount: 14200,
                 targetDate: calendar.date(byAdding: .month, value: 8, to: referenceDate),
@@ -503,25 +490,25 @@ public enum DemoDataFactory {
                 ]
             ),
             FinancialGoal(
-                name: "Upgraded Couch & Rug",
-                emoji: "🛋️",
-                colorHex: "#FFD166",
+                name: "Living Room Upgrade",
+                iconName: "sofa.fill",
+                colorHex: "#A78BFA",
                 targetAmount: 2400,
                 currentAmount: 1350,
                 targetDate: calendar.date(byAdding: .month, value: 3, to: referenceDate),
                 monthlyContributionTarget: 350,
                 ownership: .joint,
                 contributions: [
-                    GoalContribution(date: daysAgo(10), partner: .partnerA, amount: 750, note: "Living room glow-up"),
-                    GoalContribution(date: daysAgo(10), partner: .partnerB, amount: 600, note: "Living room glow-up")
+                    GoalContribution(date: daysAgo(10), partner: .partnerA, amount: 750, note: "Sofa deposit"),
+                    GoalContribution(date: daysAgo(10), partner: .partnerB, amount: 600, note: "Rug & lighting")
                 ]
             )
         ]
 
-        // MARK: - Auto-Categorization & Auto-Split Rules
+        // MARK: - Auto-Split Rules
         let rules: [TransactionRule] = [
             TransactionRule(
-                name: "Trader Joe's Auto 50/50",
+                name: "Trader Joe's 50/50",
                 merchantPattern: "trader joe",
                 matchType: .contains,
                 assignCategoryId: DefaultCategories.groceriesId,
@@ -538,7 +525,7 @@ public enum DemoDataFactory {
                 autoMarkReviewed: true
             ),
             TransactionRule(
-                name: "Spotify Duo Auto-Split",
+                name: "Spotify Duo Split",
                 merchantPattern: "spotify",
                 matchType: .contains,
                 assignCategoryId: DefaultCategories.subscriptionsId,

@@ -137,7 +137,7 @@ public final class DuetAppModel {
 
     public func category(for id: UUID) -> FinanceCategory {
         data.categories.first(where: { $0.id == id })
-            ?? FinanceCategory(id: id, name: "General", emoji: "✨", colorHex: "#94A3B8", group: .lifestyle)
+            ?? FinanceCategory(id: id, name: "General", iconName: "tag.fill", colorHex: "#9CA3AF", group: .lifestyle)
     }
 
     public func account(for id: UUID) -> Account? {
@@ -178,13 +178,13 @@ public final class DuetAppModel {
     public func resetToDemoData() {
         store.resetToDemoData()
         syncFromStore()
-        showToast("Loaded demo couple data ✨")
+        showToast("Demo data loaded")
     }
 
     public func startFreshHousehold(profile: CoupleProfile) {
         store.startFreshBlankHousehold(profile: profile)
         syncFromStore()
-        showToast("Fresh household ready! Add your accounts & expenses 🚀")
+        showToast("Household ready")
     }
 
     public func addAccount(_ account: Account) {
@@ -196,7 +196,7 @@ public final class DuetAppModel {
     public func updateAccountBalance(accountId: UUID, newBalance: Decimal) {
         store.updateAccountBalance(accountId: accountId, newBalance: newBalance)
         syncFromStore()
-        showToast("Balance updated ✨")
+        showToast("Balance updated")
     }
 
     public func deleteAccount(id: UUID) {
@@ -246,8 +246,8 @@ public final class DuetAppModel {
         syncFromStore()
     }
 
-    public func addReaction(transactionId: UUID, emoji: String, comment: String? = nil) {
-        let reaction = PartnerReaction(partner: data.profile.activeUserRole, emoji: emoji, comment: comment)
+    public func addReaction(transactionId: UUID, iconName: String, comment: String? = nil) {
+        let reaction = PartnerReaction(partner: data.profile.activeUserRole, iconName: iconName, comment: comment)
         store.addReaction(transactionId: transactionId, reaction: reaction)
         syncFromStore()
     }
@@ -255,7 +255,7 @@ public final class DuetAppModel {
     public func recordSettlement(_ settlement: Settlement) {
         store.recordSettlement(settlement)
         syncFromStore()
-        showToast("Tab updated! 💸")
+        showToast("Settlement recorded")
     }
 
     public func deleteSettlement(id: UUID) {
@@ -276,7 +276,7 @@ public final class DuetAppModel {
     public func addRecurring(_ item: RecurringItem) {
         store.addRecurring(item)
         syncFromStore()
-        showToast("Tracking \(item.name) 🔁")
+        showToast("Tracking \(item.name)")
     }
 
     public func deleteRecurring(id: UUID) {
@@ -287,20 +287,20 @@ public final class DuetAppModel {
     public func logRecurringPayment(id: UUID) {
         if let tx = store.logRecurringPayment(id: id) {
             syncFromStore()
-            showToast("Logged \(tx.merchant) ✨")
+            showToast("Logged \(tx.merchant)")
         }
     }
 
     public func addGoal(_ goal: FinancialGoal) {
         store.addGoal(goal)
         syncFromStore()
-        showToast("Goal created \(goal.emoji)")
+        showToast("Created \(goal.name)")
     }
 
     public func contributeToGoal(goalId: UUID, partner: PartnerRole, amount: Decimal, note: String = "") {
         store.contributeToGoal(goalId: goalId, partner: partner, amount: amount, note: note)
         syncFromStore()
-        showToast("Contribution added 🚀")
+        showToast("Contribution added")
     }
 
     public func deleteGoal(id: UUID) {
@@ -311,7 +311,7 @@ public final class DuetAppModel {
     public func addRule(_ rule: TransactionRule, applyRetroactively: Bool) {
         store.addRule(rule, applyRetroactively: applyRetroactively)
         syncFromStore()
-        showToast("Rule saved ⚡️")
+        showToast("Rule saved")
     }
 
     public func deleteRule(id: UUID) {
@@ -327,7 +327,7 @@ public final class DuetAppModel {
     ) -> Int {
         let count = store.importCSVRows(rows, accountId: accountId, paidBy: paidBy, defaultSplitMode: defaultSplitMode)
         syncFromStore()
-        showToast("Imported \(count) transactions 📥")
+        showToast("Imported \(count) transactions")
         return count
     }
 
@@ -353,7 +353,7 @@ public final class DuetAppModel {
             )
             store.ingestBankSyncResult(result)
             syncFromStore()
-            showToast("Synced \(result.importedAccounts.first?.name ?? "account") ✨")
+            showToast("Synced \(result.importedAccounts.first?.name ?? "account")")
         } catch {
             showToast(error.localizedDescription)
         }

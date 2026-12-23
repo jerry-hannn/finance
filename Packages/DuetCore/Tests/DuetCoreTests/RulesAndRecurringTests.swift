@@ -38,7 +38,7 @@ final class RulesAndRecurringTests: XCTestCase {
         let dueDate = DateHelpers.date(year: 2026, month: 12, day: 1)
         let rent = RecurringItem(
             name: "Apartment Rent",
-            emoji: "🏠",
+            iconName: "house.fill",
             amount: 2600,
             frequency: .monthly,
             nextDueDate: dueDate,

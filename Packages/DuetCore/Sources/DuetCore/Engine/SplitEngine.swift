@@ -280,11 +280,11 @@ public enum SplitEngine {
         profile: CoupleProfile
     ) -> String {
         guard let debtor = summary.debtor, let creditor = summary.creditor else {
-            return "We're all square on Duet ✨"
+            return "We're all settled on Duet."
         }
         let debtorName = profile.partner(for: debtor).name
         let creditorName = profile.partner(for: creditor).name
         let amount = CurrencyFormatter.format(summary.amountOwed, currencyCode: profile.currencyCode)
-        return "Hey \(creditorName)! Settling up our Duet tab (\(amount)) from \(debtorName) 💸✨"
+        return "Hey \(creditorName) — settling up our Duet tab (\(amount)) from \(debtorName)."
     }
 }

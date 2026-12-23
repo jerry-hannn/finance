@@ -1,8 +1,7 @@
 import SwiftUI
 import DuetCore
 
-/// Unified planning hub combining Monarch Money's Budgets/Cashflow/Recurring/Goals
-/// with Copilot Money's pacing bars and Duet's Yours/Mine/Ours lens.
+/// Unified planning hub hosting Budgets, Cashflow, Recurring, and Goals.
 struct PlanView: View {
     @Environment(DuetAppModel.self) private var model
     @State private var selectedSection: PlanSection = .budgets
@@ -18,7 +17,7 @@ struct PlanView: View {
     var body: some View {
         NavigationStack {
             ScrollView(showsIndicators: false) {
-                VStack(spacing: 16) {
+                VStack(spacing: 14) {
                     HStack {
                         LensSwitcherPill(
                             lens: Binding(get: { model.activeLens }, set: { model.activeLens = $0 }),
@@ -51,7 +50,7 @@ struct PlanView: View {
                         GoalsSectionView()
                     }
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, 18)
                 .padding(.bottom, 32)
             }
             .background(DuetTheme.canvas.ignoresSafeArea())

@@ -42,8 +42,8 @@ final class BudgetAndAnalyticsTests: XCTestCase {
 
     func testLensFilteringComputesTrueEconomicCostWithoutDoubleCounting() {
         let profile = CoupleProfile(
-            partnerA: Partner(role: .partnerA, name: "Alex", emoji: "🧢", accentHex: "#34F5C5", monthlyNetIncome: 5000),
-            partnerB: Partner(role: .partnerB, name: "Maya", emoji: "✨", accentHex: "#B58CFF", monthlyNetIncome: 5000)
+            partnerA: Partner(role: .partnerA, name: "Alex", initials: "A", accentHex: "#34D399", monthlyNetIncome: 5000),
+            partnerB: Partner(role: .partnerB, name: "Maya", initials: "M", accentHex: "#A78BFA", monthlyNetIncome: 5000)
         )
         let acctId = UUID()
         let month = MonthKey(year: 2026, month: 12)
