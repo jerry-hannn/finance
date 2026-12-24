@@ -5,8 +5,16 @@ import AuthenticationServices
 import UIKit
 #endif
 
-/// Result returned when Plaid Link completes inside Apple's ASWebAuthenticationSession.
+/// Result returned when Plaid Link completes via Mobile Safari (`duet://plaid-callback`) or ASWebAuthenticationSession.
 public enum PlaidWebAuthResult: Equatable, Sendable {
+    /// Worker already exchanged the public token & synced the bank via POST /plaid/complete.
+    case completed(
+        institutionName: String,
+        partnerRole: PartnerRole,
+        mode: String,
+        itemId: String?
+    )
+    /// Fallback when public_token is returned directly to the app for client-initiated exchange.
     case success(
         publicToken: String,
         institutionId: String,
@@ -19,14 +27,28 @@ public enum PlaidWebAuthResult: Equatable, Sendable {
     case failed(String)
 }
 
-/// Presents the Cloudflare Worker's hosted Plaid Link + OAuth redirect flow using Apple's native
-/// `ASWebAuthenticationSession`, supporting Chase, Amex, Capital One, BoA, Bilt, and Fidelity OAuth
-/// on a free Personal Team without needing Associated Domains.
+/// Launches the Cloudflare Worker's hosted Plaid Link flow in Mobile Safari (supporting Chase, Amex,
+/// Capital One, BoA, Bilt, and Fidelity App-to-App OAuth on free Personal Teams without Universal Links)
+/// and parses returning `duet://plaid-callback` deep links.
 @MainActor
 final class PlaidWebAuthPresenter: NSObject {
     #if canImport(AuthenticationServices) && canImport(UIKit)
     private var activeSession: ASWebAuthenticationSession?
     #endif
+
+    /// Opens Plaid Link in real Mobile Safari so banks using iOS App-to-App OAuth (like Chase)
+    /// return to the exact same Safari session instead of stranding an isolated ASWebAuthenticationSession.
+    func openInSafari(launchURL: URL) async -> Bool {
+        #if canImport(UIKit)
+        return await withCheckedContinuation { continuation in
+            UIApplication.shared.open(launchURL, options: [:]) { success in
+                continuation.resume(returning: success)
+            }
+        }
+        #else
+        return false
+        #endif
+    }
 
     func present(launchURL: URL) async -> PlaidWebAuthResult {
         #if canImport(AuthenticationServices) && canImport(UIKit)
@@ -78,6 +100,17 @@ final class PlaidWebAuthPresenter: NSObject {
 
         let status = params["status"] ?? ""
         switch status {
+        case "completed":
+            let mode = params["mode"] ?? "new"
+            let itemId = params["item_id"].flatMap { $0.isEmpty ? nil : $0 }
+            let partnerRole: PartnerRole = (params["partner_role"] == "partnerB") ? .partnerB : .partnerA
+            let instName = params["institution_name"].flatMap { $0.isEmpty ? nil : $0 } ?? "Connected Bank"
+            return .completed(
+                institutionName: instName,
+                partnerRole: partnerRole,
+                mode: mode,
+                itemId: itemId
+            )
         case "success":
             let mode = params["mode"] ?? "new"
             let publicToken = params["public_token"] ?? ""

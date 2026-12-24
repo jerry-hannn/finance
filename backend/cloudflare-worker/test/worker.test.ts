@@ -898,3 +898,182 @@ test("Fidelity depository CMA diagnostics, /transactions/refresh nudge, /transac
   assert.equal(sync3Body.transactions[0].transactionId, "cma_replay_tx_1");
 });
 
+test("Safari App-to-App OAuth redirect recovery without cookies and single-use POST /plaid/complete", async () => {
+  const { db } = createSqliteD1();
+  const env: Env = {
+    DB: db,
+    PLAID_ENV: "production",
+    PLAID_CLIENT_ID: "client_test",
+    PLAID_SECRET: "secret_test",
+    TOKEN_ENCRYPTION_KEY: "unit-test-encryption-key-material-32bytes!",
+    PLAID_TRIAL_MAX_ITEMS: "10",
+  };
+
+  let exchangeCalls = 0;
+  let syncCalls = 0;
+
+  const mockPlaid: PlaidClient = {
+    async createLinkToken() {
+      return { link_token: "link-production-chase-safari-1", expiration: "2099-01-01T00:00:00Z" };
+    },
+    async exchangePublicToken(publicToken) {
+      exchangeCalls += 1;
+      assert.equal(publicToken, "public-production-chase-abc");
+      return { access_token: "access-production-chase-1", item_id: "item_chase_1" };
+    },
+    async getAccounts() {
+      return {
+        accounts: [
+          {
+            account_id: "acct_chase_csr",
+            name: "Sapphire Reserve",
+            official_name: "CHASE SAPPHIRE RESERVE",
+            mask: "9012",
+            type: "credit",
+            subtype: "credit card",
+            balances: { current: 512.4, available: 19487.6, limit: 20000, iso_currency_code: "USD" },
+          },
+        ],
+        item: { item_id: "item_chase_1", institution_id: "ins_56" },
+      };
+    },
+    async syncTransactions() {
+      syncCalls += 1;
+      return {
+        added: [
+          {
+            transaction_id: "chase_tx_1",
+            account_id: "acct_chase_csr",
+            pending_transaction_id: null,
+            date: "2026-12-23",
+            name: "SWEETGREEN",
+            merchant_name: "Sweetgreen",
+            amount: 18.45,
+            pending: false,
+            personal_finance_category: { primary: "FOOD_AND_DRINK", detailed: "FOOD_AND_DRINK_RESTAURANT" },
+          },
+        ],
+        modified: [],
+        removedIds: [],
+        nextCursor: "cursor_chase_1",
+        transactionsUpdateStatus: "HISTORICAL_UPDATE_COMPLETE",
+      };
+    },
+    async removeItem() {},
+  };
+
+  const worker = createWorkerHandler(() => mockPlaid);
+  const { ctx } = makeCtx();
+
+  const createRes = await worker.fetch(
+    new Request("https://duet-sync.workers.dev/api/households", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    }),
+    env,
+    ctx
+  );
+  const { syncToken } = (await createRes.json()) as any;
+  const authHeaders = { Authorization: `Bearer ${syncToken}`, "Content-Type": "application/json" };
+
+  // 1. Create Link token + launchUrl
+  const ltRes = await worker.fetch(
+    new Request("https://duet-sync.workers.dev/api/plaid/link-token", {
+      method: "POST",
+      headers: authHeaders,
+      body: JSON.stringify({ partnerRole: "partnerA" }),
+    }),
+    env,
+    ctx
+  );
+  assert.equal(ltRes.status, 200);
+  const { sessionId, launchUrl } = (await ltRes.json()) as any;
+  assert.ok(sessionId);
+
+  // 2. Initial Safari load (/plaid/link) sets Path=/ cookie and embeds sessionId + /plaid/complete
+  const linkPageRes = await worker.fetch(new Request(launchUrl), env, ctx);
+  assert.equal(linkPageRes.status, 200);
+  assert.ok((linkPageRes.headers.get("Set-Cookie") ?? "").includes("Path=/;"));
+  const linkHtml = await linkPageRes.text();
+  assert.ok(linkHtml.includes(sessionId));
+  assert.ok(linkHtml.includes("/plaid/complete"));
+
+  // 3. Chase App-to-App returns to /plaid/oauth-redirect?oauth_state_id=... in a cookieless Safari tab -> still resumes!
+  const oauthRes = await worker.fetch(
+    new Request("https://duet-sync.workers.dev/plaid/oauth-redirect?oauth_state_id=chase_state_xyz"),
+    env,
+    ctx
+  );
+  assert.equal(oauthRes.status, 200);
+  const oauthHtml = await oauthRes.text();
+  assert.ok(oauthHtml.includes("link-production-chase-safari-1"));
+  assert.ok(oauthHtml.includes("receivedRedirectUri"));
+
+  // 4. Session bootstrap endpoint works before session is consumed
+  const bootRes = await worker.fetch(
+    new Request(`https://duet-sync.workers.dev/plaid/session-bootstrap?session=${encodeURIComponent(sessionId)}`),
+    env,
+    ctx
+  );
+  assert.equal(bootRes.status, 200);
+  const bootJson = (await bootRes.json()) as any;
+  assert.equal(bootJson.linkToken, "link-production-chase-safari-1");
+
+  // 5. Safari page calls POST /plaid/complete -> exchanges public_token & syncs Chase directly on Worker
+  const completeRes = await worker.fetch(
+    new Request("https://duet-sync.workers.dev/plaid/complete", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        sessionId,
+        publicToken: "public-production-chase-abc",
+        institutionId: "ins_56",
+        institutionName: "Chase",
+      }),
+    }),
+    env,
+    ctx
+  );
+  assert.equal(completeRes.status, 201);
+  const completeJson = (await completeRes.json()) as any;
+  assert.equal(completeJson.ok, true);
+  assert.equal(completeJson.itemId, "item_chase_1");
+  assert.equal(completeJson.institutionName, "Chase");
+  assert.equal(exchangeCalls, 1);
+  assert.equal(syncCalls, 1);
+
+  // 6. Replaying POST /plaid/complete with the same sessionId is rejected (zero double Trial slot burn!)
+  const replayRes = await worker.fetch(
+    new Request("https://duet-sync.workers.dev/plaid/complete", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        sessionId,
+        publicToken: "public-production-chase-abc",
+        institutionId: "ins_56",
+        institutionName: "Chase",
+      }),
+    }),
+    env,
+    ctx
+  );
+  assert.equal(replayRes.status, 410);
+  assert.equal(exchangeCalls, 1);
+
+  // 7. When Duet returns to foreground and fetches /api/plaid/feed, Chase account & tx are already there!
+  const feedRes = await worker.fetch(
+    new Request("https://duet-sync.workers.dev/api/plaid/feed", { headers: authHeaders }),
+    env,
+    ctx
+  );
+  assert.equal(feedRes.status, 200);
+  const feed = (await feedRes.json()) as any;
+  assert.equal(feed.items.length, 1);
+  assert.equal(feed.items[0].institutionName, "Chase");
+  assert.equal(feed.accounts.length, 1);
+  assert.equal(feed.transactions.length, 1);
+  assert.equal(feed.transactions[0].merchantName, "Sweetgreen");
+});
+
+

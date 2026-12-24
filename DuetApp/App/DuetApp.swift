@@ -102,6 +102,11 @@ struct DuetApp: App {
                 }
             }
             .preferredColorScheme(.dark)
+            .onOpenURL { url in
+                if url.scheme?.lowercased() == "duet" && url.host?.lowercased() == "plaid-callback" {
+                    Task { await backendSync.handlePlaidCallbackURL(url, model: model) }
+                }
+            }
             .onChange(of: scenePhase) { _, newPhase in
                 switch newPhase {
                 case .active:
@@ -110,7 +115,11 @@ struct DuetApp: App {
                         Task { await lockManager.authenticate() }
                     }
                     if backendSync.isConfigured {
-                        Task { await backendSync.syncAll(model: model, forcePush: false) }
+                        if backendSync.awaitingExternalPlaidLink {
+                            Task { await backendSync.refreshAfterExternalPlaidLink(model: model) }
+                        } else {
+                            Task { await backendSync.syncAll(model: model, forcePush: false) }
+                        }
                         backendSync.startForegroundPolling(model: model)
                     } else if cloudSync.isSyncEnabled {
                         Task { await cloudSync.syncNow(model: model) }

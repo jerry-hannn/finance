@@ -6,7 +6,11 @@ import {
   sha256Hex,
   timingSafeEqual,
 } from "./crypto.ts";
-import { renderPlaidErrorHtml, renderPlaidLinkHtml } from "./linkPages.ts";
+import {
+  renderPlaidErrorHtml,
+  renderPlaidLinkHtml,
+  renderPlaidOAuthRecoveryHtml,
+} from "./linkPages.ts";
 import {
   createPlaidClient,
   PlaidClientError,
@@ -870,6 +874,117 @@ async function buildPlaidFeedPayload(householdId: string, env: Env) {
   };
 }
 
+type ExchangeOutcome =
+  | {
+      ok: true;
+      item: PlaidItemRow;
+      syncStats: Awaited<ReturnType<typeof syncSinglePlaidItem>>;
+    }
+  | {
+      ok: false;
+      status: number;
+      code: string;
+      message: string;
+      extra?: Record<string, unknown>;
+    };
+
+/**
+ * Shared Plaid public_token exchange with Duplicate-Institution Guard, AES-256-GCM storage,
+ * and immediate initial account/transaction/holdings sync. Used by both POST /api/plaid/exchange
+ * and browser-driven POST /plaid/complete.
+ */
+async function exchangeAndStorePlaidItem(params: {
+  householdId: string;
+  partnerRole: PartnerRole;
+  publicToken: string;
+  institutionId: string;
+  institutionName: string;
+  env: Env;
+  plaid: PlaidClient;
+}): Promise<ExchangeOutcome> {
+  const { householdId, partnerRole, publicToken, env, plaid } = params;
+  const institutionId = params.institutionId.trim();
+  const institutionName = (params.institutionName || "Connected Bank").trim() || "Connected Bank";
+
+  // Duplicate-Item Guard: block linking the same (partner, institution) twice!
+  if (institutionId) {
+    const duplicate = await env.DB.prepare(
+      "SELECT item_id, institution_name FROM plaid_items WHERE household_id = ? AND partner_role = ? AND institution_id = ?"
+    )
+      .bind(householdId, partnerRole, institutionId)
+      .first<{ item_id: string; institution_name: string }>();
+
+    if (duplicate) {
+      return {
+        ok: false,
+        status: 409,
+        code: "DUPLICATE_INSTITUTION_ITEM",
+        message: `${duplicate.institution_name} is already linked for this partner. Use Reconnect (Update Mode) instead so you don't burn a Plaid Trial slot.`,
+        extra: { existingItemId: duplicate.item_id },
+      };
+    }
+  }
+
+  const exchanged = await plaid.exchangePublicToken(publicToken);
+  const acctMeta = await plaid.getAccounts(exchanged.access_token);
+  const resolvedInstId = institutionId || acctMeta.item.institution_id || exchanged.item_id;
+
+  // Double-check resolved institution ID from Plaid in case Link metadata omitted it
+  const postDuplicate = await env.DB.prepare(
+    "SELECT item_id, institution_name FROM plaid_items WHERE household_id = ? AND partner_role = ? AND institution_id = ?"
+  )
+    .bind(householdId, partnerRole, resolvedInstId)
+    .first<{ item_id: string; institution_name: string }>();
+
+  if (postDuplicate) {
+    await plaid.removeItem(exchanged.access_token).catch(() => {});
+    return {
+      ok: false,
+      status: 409,
+      code: "DUPLICATE_INSTITUTION_ITEM",
+      message: `${postDuplicate.institution_name} is already linked for this partner. Use Reconnect (Update Mode) instead.`,
+      extra: { existingItemId: postDuplicate.item_id },
+    };
+  }
+
+  const encryptedAccessToken = await encryptSecret(exchanged.access_token, getEncryptionKey(env));
+  const nowIso = new Date().toISOString();
+
+  const newItem: PlaidItemRow = {
+    item_id: exchanged.item_id,
+    household_id: householdId,
+    partner_role: partnerRole,
+    institution_id: resolvedInstId,
+    institution_name: institutionName,
+    access_token_enc: encryptedAccessToken,
+    cursor: null,
+    status: "active",
+    error_message: null,
+    last_synced_at: null,
+    created_at: nowIso,
+  };
+
+  await env.DB.prepare(
+    `INSERT INTO plaid_items (
+      item_id, household_id, partner_role, institution_id, institution_name,
+      access_token_enc, cursor, status, error_message, last_synced_at, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, NULL, 'active', NULL, NULL, ?)`
+  )
+    .bind(
+      newItem.item_id,
+      newItem.household_id,
+      newItem.partner_role,
+      newItem.institution_id,
+      newItem.institution_name,
+      newItem.access_token_enc,
+      newItem.created_at
+    )
+    .run();
+
+  const syncStats = await syncSinglePlaidItem(newItem, env, plaid, { trigger: "exchange" });
+  return { ok: true, item: newItem, syncStats };
+}
+
 export function createWorkerHandler(plaidFactory: (env: Env) => PlaidClient = createPlaidClient) {
   return {
     async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -889,27 +1004,47 @@ export function createWorkerHandler(plaidFactory: (env: Env) => PlaidClient = cr
           });
         }
 
-        // 2. Hosted Plaid Link & OAuth Redirect Bridge (opened in iOS ASWebAuthenticationSession)
+        // 2. Hosted Plaid Link & OAuth Redirect Bridge (opened in Mobile Safari or desktop browser)
         if (method === "GET" && (pathname === "/plaid/link" || pathname === "/plaid/oauth-redirect")) {
           const isOAuth = pathname === "/plaid/oauth-redirect";
           const sessionId =
             url.searchParams.get("session") ??
             parseCookie(request.headers.get("Cookie"), "duet_plaid_session");
 
-          if (!sessionId) {
+          let session: PlaidLinkSessionRow | null = null;
+          if (sessionId) {
+            session = await env.DB.prepare("SELECT * FROM plaid_link_sessions WHERE session_id = ?")
+              .bind(sessionId)
+              .first<PlaidLinkSessionRow>();
+          } else if (isOAuth && url.searchParams.has("oauth_state_id")) {
+            // App-to-App OAuth (e.g., Chase app -> Safari) can land in a fresh tab without cookies;
+            // fall back to the most recent active session from the last 10 minutes (Plaid still verifies
+            // that oauth_state_id cryptographically matches this link_token!).
+            const cutoffIso = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+            const nowIso = new Date().toISOString();
+            session = await env.DB.prepare(
+              `SELECT * FROM plaid_link_sessions
+               WHERE created_at >= ? AND expires_at > ?
+               ORDER BY created_at DESC LIMIT 1`
+            )
+              .bind(cutoffIso, nowIso)
+              .first<PlaidLinkSessionRow>();
+          }
+
+          if (!session) {
+            if (isOAuth && url.searchParams.has("oauth_state_id")) {
+              return new Response(renderPlaidOAuthRecoveryHtml(), {
+                status: 200,
+                headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
+              });
+            }
             return new Response(
               renderPlaidErrorHtml("Missing bank link session. Please start again from Duet."),
               { status: 400, headers: { "Content-Type": "text/html; charset=utf-8" } }
             );
           }
 
-          const session = await env.DB.prepare(
-            "SELECT * FROM plaid_link_sessions WHERE session_id = ?"
-          )
-            .bind(sessionId)
-            .first<PlaidLinkSessionRow>();
-
-          if (!session || new Date(session.expires_at).getTime() < Date.now()) {
+          if (new Date(session.expires_at).getTime() < Date.now()) {
             return new Response(
               renderPlaidErrorHtml("This bank connection session expired. Please tap Connect Bank again in Duet."),
               { status: 410, headers: { "Content-Type": "text/html; charset=utf-8" } }
@@ -924,10 +1059,114 @@ export function createWorkerHandler(plaidFactory: (env: Env) => PlaidClient = cr
           if (!isOAuth) {
             headers.set(
               "Set-Cookie",
-              `duet_plaid_session=${encodeURIComponent(sessionId)}; Path=/plaid; Max-Age=900; HttpOnly; Secure; SameSite=Lax`
+              `duet_plaid_session=${encodeURIComponent(session.session_id)}; Path=/; Max-Age=900; HttpOnly; Secure; SameSite=Lax`
             );
           }
           return new Response(html, { status: 200, headers });
+        }
+
+        // 2b. Session bootstrap lookup used by OAuth recovery when cookies were stripped
+        if (method === "GET" && pathname === "/plaid/session-bootstrap") {
+          const sessionId = (url.searchParams.get("session") ?? "").trim();
+          if (!sessionId) {
+            return errorJson("Missing session id.", 400);
+          }
+          const session = await env.DB.prepare("SELECT * FROM plaid_link_sessions WHERE session_id = ?")
+            .bind(sessionId)
+            .first<PlaidLinkSessionRow>();
+          if (!session || new Date(session.expires_at).getTime() < Date.now()) {
+            return errorJson("This bank connection session expired. Please start again from Duet.", 410);
+          }
+          return json({
+            sessionId: session.session_id,
+            linkToken: session.link_token,
+            partnerRole: session.partner_role,
+            mode: session.mode,
+            itemId: session.item_id ?? "",
+          });
+        }
+
+        // 2c. Server-side Plaid Link completion called by the Safari / browser page on onSuccess.
+        // Authenticated by the single-use 24-byte sessionId stored in plaid_link_sessions.
+        if (method === "POST" && pathname === "/plaid/complete") {
+          const body = (await request.json().catch(() => ({}))) as {
+            sessionId?: string;
+            publicToken?: string;
+            institutionId?: string;
+            institutionName?: string;
+          };
+
+          const sessionId = (body.sessionId ?? "").trim();
+          if (!sessionId) {
+            return errorJson("sessionId is required.", 400);
+          }
+
+          const session = await env.DB.prepare("SELECT * FROM plaid_link_sessions WHERE session_id = ?")
+            .bind(sessionId)
+            .first<PlaidLinkSessionRow>();
+
+          if (!session || new Date(session.expires_at).getTime() < Date.now()) {
+            return errorJson("This bank connection session expired. Please start again from Duet.", 410, "SESSION_EXPIRED");
+          }
+
+          // Atomically claim the single-use session before exchanging so duplicate submits can never double-burn a Trial slot
+          const claimed = await env.DB.prepare("DELETE FROM plaid_link_sessions WHERE session_id = ?")
+            .bind(sessionId)
+            .run();
+          if ((claimed.meta?.changes ?? 0) === 0) {
+            return errorJson("This bank connection session was already completed.", 409, "SESSION_ALREADY_USED");
+          }
+
+          const plaid = plaidFactory(env);
+
+          if (session.mode === "update" && session.item_id) {
+            const existingItem = await env.DB.prepare(
+              "SELECT * FROM plaid_items WHERE item_id = ? AND household_id = ?"
+            )
+              .bind(session.item_id, session.household_id)
+              .first<PlaidItemRow>();
+
+            if (!existingItem) {
+              return errorJson("Connected bank item not found for Update Mode.", 404);
+            }
+
+            await syncSinglePlaidItem(existingItem, env, plaid, { trigger: "update_mode" });
+            return json({
+              ok: true,
+              mode: "update",
+              itemId: existingItem.item_id,
+              institutionName: existingItem.institution_name,
+            });
+          }
+
+          const publicToken = (body.publicToken ?? "").trim();
+          if (!publicToken) {
+            return errorJson("publicToken is required to link a new bank.", 400);
+          }
+
+          const outcome = await exchangeAndStorePlaidItem({
+            householdId: session.household_id,
+            partnerRole: session.partner_role,
+            publicToken,
+            institutionId: body.institutionId ?? "",
+            institutionName: body.institutionName ?? "Connected Bank",
+            env,
+            plaid,
+          });
+
+          if (!outcome.ok) {
+            return errorJson(outcome.message, outcome.status, outcome.code, outcome.extra);
+          }
+
+          return json(
+            {
+              ok: true,
+              mode: "new",
+              itemId: outcome.item.item_id,
+              institutionName: outcome.item.institution_name,
+            },
+            201
+          );
         }
 
         // 3. Household Bootstrap (Phone 1 creates household & gets invite code for Phone 2)
@@ -1266,94 +1505,30 @@ export function createWorkerHandler(plaidFactory: (env: Env) => PlaidClient = cr
           }
 
           const partnerRole: PartnerRole = body.partnerRole === "partnerB" ? "partnerB" : "partnerA";
-          const institutionId = (body.institutionId ?? "").trim();
-          const institutionName = (body.institutionName ?? "Connected Bank").trim();
-
-          // Duplicate-Item Guard: block linking the same (partner, institution) twice!
-          if (institutionId) {
-            const duplicate = await env.DB.prepare(
-              "SELECT item_id, institution_name FROM plaid_items WHERE household_id = ? AND partner_role = ? AND institution_id = ?"
-            )
-              .bind(household.id, partnerRole, institutionId)
-              .first<{ item_id: string; institution_name: string }>();
-
-            if (duplicate) {
-              return errorJson(
-                `${duplicate.institution_name} is already linked for this partner. Use Reconnect (Update Mode) instead so you don't burn a Plaid Trial slot.`,
-                409,
-                "DUPLICATE_INSTITUTION_ITEM",
-                { existingItemId: duplicate.item_id }
-              );
-            }
-          }
-
           const plaid = plaidFactory(env);
-          const exchanged = await plaid.exchangePublicToken(body.publicToken);
-          const acctMeta = await plaid.getAccounts(exchanged.access_token);
-          const resolvedInstId = institutionId || acctMeta.item.institution_id || exchanged.item_id;
+          const outcome = await exchangeAndStorePlaidItem({
+            householdId: household.id,
+            partnerRole,
+            publicToken: body.publicToken,
+            institutionId: body.institutionId ?? "",
+            institutionName: body.institutionName ?? "Connected Bank",
+            env,
+            plaid,
+          });
 
-          // Double-check resolved institution ID from Plaid in case metadata omitted it
-          const postDuplicate = await env.DB.prepare(
-            "SELECT item_id, institution_name FROM plaid_items WHERE household_id = ? AND partner_role = ? AND institution_id = ?"
-          )
-            .bind(household.id, partnerRole, resolvedInstId)
-            .first<{ item_id: string; institution_name: string }>();
-
-          if (postDuplicate) {
-            await plaid.removeItem(exchanged.access_token).catch(() => {});
-            return errorJson(
-              `${postDuplicate.institution_name} is already linked for this partner. Use Reconnect (Update Mode) instead.`,
-              409,
-              "DUPLICATE_INSTITUTION_ITEM",
-              { existingItemId: postDuplicate.item_id }
-            );
+          if (!outcome.ok) {
+            return errorJson(outcome.message, outcome.status, outcome.code, outcome.extra);
           }
 
-          const encryptedAccessToken = await encryptSecret(
-            exchanged.access_token,
-            getEncryptionKey(env)
-          );
-          const nowIso = new Date().toISOString();
-
-          const newItem: PlaidItemRow = {
-            item_id: exchanged.item_id,
-            household_id: household.id,
-            partner_role: partnerRole,
-            institution_id: resolvedInstId,
-            institution_name: institutionName,
-            access_token_enc: encryptedAccessToken,
-            cursor: null,
-            status: "active",
-            error_message: null,
-            last_synced_at: null,
-            created_at: nowIso,
-          };
-
-          await env.DB.prepare(
-            `INSERT INTO plaid_items (
-              item_id, household_id, partner_role, institution_id, institution_name,
-              access_token_enc, cursor, status, error_message, last_synced_at, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, NULL, 'active', NULL, NULL, ?)`
-          )
-            .bind(
-              newItem.item_id,
-              newItem.household_id,
-              newItem.partner_role,
-              newItem.institution_id,
-              newItem.institution_name,
-              newItem.access_token_enc,
-              newItem.created_at
-            )
-            .run();
-
-          const syncStats = await syncSinglePlaidItem(newItem, env, plaid, { trigger: "exchange" });
           const feed = await buildPlaidFeedPayload(household.id, env);
-
-          return json({
-            itemId: newItem.item_id,
-            syncStats,
-            ...feed,
-          }, 201);
+          return json(
+            {
+              itemId: outcome.item.item_id,
+              syncStats: outcome.syncStats,
+              ...feed,
+            },
+            201
+          );
         }
 
         // 12. Manual Sync Trigger (all connected items or a single itemId after Update Mode)

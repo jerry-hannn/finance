@@ -64,12 +64,19 @@ public final class BackendSyncManager {
     public var isPlaidBusy: Bool = false
     public var lastPlaidError: String?
     public var pendingSettlementHints: [PotentialSettlementHint] = []
+    /// True after launching Plaid Link in Mobile Safari until the bank connection completes or is dismissed.
+    public var awaitingExternalPlaidLink: Bool = false
+    /// Temporary single-use Plaid Link URL (valid 15 min) so the user can reopen or copy to Mac/browser if desired.
+    public var lastPlaidLaunchURL: URL?
 
     private let authPresenter = PlaidWebAuthPresenter()
     private var debouncedSyncTask: Task<Void, Never>?
     private var foregroundPollTask: Task<Void, Never>?
     private var hasLocalUnsyncedChanges: Bool = false
     private var isSyncInFlight: Bool = false
+    private var isHandlingPlaidCallback: Bool = false
+    private var plaidItemIdsBeforeLaunch: Set<String> = []
+    private var plaidSyncTimestampsBeforeLaunch: [String: String] = [:]
 
     public init() {
         let savedURL = UserDefaults.standard.string(forKey: Self.workerURLKey) ?? ""
@@ -182,6 +189,8 @@ public final class BackendSyncManager {
         usedTrialSlots = 0
         pendingSettlementHints = []
         lastPlaidError = nil
+        awaitingExternalPlaidLink = false
+        lastPlaidLaunchURL = nil
         status = .notConfigured
     }
 
@@ -292,7 +301,7 @@ public final class BackendSyncManager {
         }
     }
 
-    // MARK: - Live Plaid Link (via ASWebAuthenticationSession) & Bank Sync
+    // MARK: - Live Plaid Link (via Mobile Safari for App-to-App OAuth) & Bank Sync
 
     public func connectPlaidBank(
         for partnerRole: PartnerRole,
@@ -321,13 +330,77 @@ public final class BackendSyncManager {
                 return
             }
 
-            let authResult = await authPresenter.present(launchURL: launchURL)
-            switch authResult {
+            plaidItemIdsBeforeLaunch = Set(plaidItems.map(\.itemId))
+            plaidSyncTimestampsBeforeLaunch = Dictionary(
+                uniqueKeysWithValues: plaidItems.map { ($0.itemId, $0.lastSyncedAt ?? "") }
+            )
+            lastPlaidLaunchURL = launchURL
+            awaitingExternalPlaidLink = true
+
+            // Launch in Mobile Safari so App-to-App OAuth banks (e.g., Chase) return cleanly to
+            // the same Safari browser session instead of stranding an isolated ASWebAuthenticationSession.
+            let opened = await authPresenter.openInSafari(launchURL: launchURL)
+            if !opened {
+                awaitingExternalPlaidLink = false
+                lastPlaidError = "Could not open Safari to connect your bank."
+            }
+        } catch {
+            awaitingExternalPlaidLink = false
+            lastPlaidError = error.localizedDescription
+        }
+    }
+
+    public func cancelPendingPlaidLink() {
+        awaitingExternalPlaidLink = false
+        lastPlaidLaunchURL = nil
+        lastPlaidError = nil
+    }
+
+    /// Handles returning `duet://plaid-callback?...` deep links from Mobile Safari after Plaid Link completes.
+    public func handlePlaidCallbackURL(_ url: URL, model: DuetAppModel) async {
+        guard url.scheme?.lowercased() == "duet",
+              url.host?.lowercased() == "plaid-callback" else {
+            return
+        }
+        guard !isHandlingPlaidCallback else { return }
+        isHandlingPlaidCallback = true
+        defer { isHandlingPlaidCallback = false }
+
+        guard isConfigured, let token = currentToken() else {
+            awaitingExternalPlaidLink = false
+            return
+        }
+
+        let result = PlaidWebAuthPresenter.parseCallbackURL(url)
+        isPlaidBusy = true
+        lastPlaidError = nil
+        defer { isPlaidBusy = false }
+
+        do {
+            let client = try makeClient()
+            switch result {
             case .cancelled:
+                awaitingExternalPlaidLink = false
+                lastPlaidLaunchURL = nil
                 return
+
             case .failed(let message):
+                awaitingExternalPlaidLink = false
+                lastPlaidLaunchURL = nil
                 lastPlaidError = message
                 return
+
+            case .completed(let instName, _, let mode, _):
+                // Worker already exchanged public_token & ran initial sync via POST /plaid/complete.
+                let feed = try await client.fetchPlaidFeed(token: token)
+                applyPlaidFeed(feed, to: model, showToastOnChanges: false)
+                model.showToast(mode == "update" ? "Reconnected \(instName)" : "Linked \(instName)")
+                awaitingExternalPlaidLink = false
+                lastPlaidLaunchURL = nil
+                hasLocalUnsyncedChanges = true
+                await syncAll(model: model, forcePush: true)
+                DuetHaptics.success()
+
             case .success(let publicToken, let instId, let instName, let role, let mode, let itemId):
                 let feed: PlaidFeedPayload
                 if mode == "update" {
@@ -344,12 +417,65 @@ public final class BackendSyncManager {
                     model.showToast("Linked \(instName)")
                 }
                 applyPlaidFeed(feed, to: model, showToastOnChanges: true)
+                awaitingExternalPlaidLink = false
+                lastPlaidLaunchURL = nil
                 hasLocalUnsyncedChanges = true
                 await syncAll(model: model, forcePush: true)
                 DuetHaptics.success()
             }
         } catch {
+            awaitingExternalPlaidLink = false
             lastPlaidError = error.localizedDescription
+        }
+    }
+
+    /// Checks Cloudflare Worker when returning to Duet via the iOS App Switcher after finishing Plaid in Safari (or on Mac).
+    public func refreshAfterExternalPlaidLink(model: DuetAppModel, userTriggered: Bool = false) async {
+        guard isConfigured, let token = currentToken() else { return }
+        guard !isHandlingPlaidCallback else { return }
+        isHandlingPlaidCallback = true
+        defer { isHandlingPlaidCallback = false }
+
+        if userTriggered {
+            isPlaidBusy = true
+            lastPlaidError = nil
+        }
+        defer {
+            if userTriggered { isPlaidBusy = false }
+        }
+
+        do {
+            let client = try makeClient()
+            let feed = try await client.fetchPlaidFeed(token: token)
+            let newItem = feed.items.first { !plaidItemIdsBeforeLaunch.contains($0.itemId) }
+            let updatedItem = feed.items.first { item in
+                guard let prevTs = plaidSyncTimestampsBeforeLaunch[item.itemId] else { return false }
+                return (item.lastSyncedAt ?? "") != prevTs && !(item.lastSyncedAt ?? "").isEmpty
+            }
+
+            applyPlaidFeed(feed, to: model, showToastOnChanges: false)
+
+            if let newItem {
+                awaitingExternalPlaidLink = false
+                lastPlaidLaunchURL = nil
+                model.showToast("Linked \(newItem.institutionName)")
+                hasLocalUnsyncedChanges = true
+                await syncAll(model: model, forcePush: true)
+                DuetHaptics.success()
+            } else if let updatedItem {
+                awaitingExternalPlaidLink = false
+                lastPlaidLaunchURL = nil
+                model.showToast("Reconnected \(updatedItem.institutionName)")
+                hasLocalUnsyncedChanges = true
+                await syncAll(model: model, forcePush: true)
+                DuetHaptics.success()
+            } else if userTriggered {
+                model.showToast("No new bank connection found yet")
+            }
+        } catch {
+            if userTriggered {
+                lastPlaidError = error.localizedDescription
+            }
         }
     }
 

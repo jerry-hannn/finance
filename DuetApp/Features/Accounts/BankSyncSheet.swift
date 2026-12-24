@@ -1,7 +1,10 @@
 import SwiftUI
 import DuetCore
+#if canImport(UIKit)
+import UIKit
+#endif
 
-/// Live Plaid bank connection (via Cloudflare Worker + ASWebAuthenticationSession),
+/// Live Plaid bank connection (via Cloudflare Worker + Mobile Safari for App-to-App OAuth),
 /// Trial 9/10 slot monitor, Update Mode reconnection, partner settlement hints, CSV import,
 /// optional Apple Pay Shortcuts, and Sandbox demo sync.
 struct BankSyncSheet: View {
@@ -195,6 +198,74 @@ struct BankSyncSheet: View {
                         }
                         .disabled(backendSync.isPlaidBusy)
                     }
+                }
+
+                Text("Opens in Safari so bank apps like Chase return cleanly to Plaid.")
+                    .font(.caption2)
+                    .foregroundStyle(DuetTheme.textMuted)
+
+                if backendSync.awaitingExternalPlaidLink {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 8) {
+                            Image(systemName: "safari")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(DuetTheme.cyan)
+                            Text("Finish signing in to your bank in Safari, then tap Return to Duet.")
+                                .font(.caption)
+                                .foregroundStyle(DuetTheme.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+
+                        HStack(spacing: 8) {
+                            Button {
+                                Task {
+                                    await backendSync.refreshAfterExternalPlaidLink(model: model, userTriggered: true)
+                                }
+                            } label: {
+                                Text("Check Connection")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(DuetTheme.canvas)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 7)
+                                    .background(Capsule().fill(Color.white))
+                            }
+                            .disabled(backendSync.isPlaidBusy)
+
+                            if let url = backendSync.lastPlaidLaunchURL {
+                                Button {
+                                    #if canImport(UIKit)
+                                    UIPasteboard.general.string = url.absoluteString
+                                    #endif
+                                    model.showToast("Copied link — open on Mac or Safari")
+                                    DuetHaptics.tap()
+                                } label: {
+                                    Label("Copy Link", systemImage: "doc.on.doc")
+                                        .font(.caption.weight(.medium))
+                                        .foregroundStyle(DuetTheme.textPrimary)
+                                        .padding(.horizontal, 11)
+                                        .padding(.vertical, 7)
+                                        .background(Capsule().fill(DuetTheme.surfaceElevated))
+                                }
+                            }
+
+                            Spacer()
+
+                            Button("Dismiss") {
+                                backendSync.cancelPendingPlaidLink()
+                            }
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(DuetTheme.textMuted)
+                        }
+                    }
+                    .padding(12)
+                    .background(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(DuetTheme.surfaceElevated.opacity(0.7))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(DuetTheme.borderSubtle, lineWidth: 0.75)
+                    )
                 }
 
                 if let err = backendSync.lastPlaidError {
