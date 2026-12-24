@@ -72,6 +72,11 @@ public struct CoupleProfile: Codable, Hashable, Sendable {
     public var hidePartnerASoloDetails: Bool
     /// When true, Partner B's Solo expense details (merchant, notes, category, tags) are masked on Partner A's phone.
     public var hidePartnerBSoloDetails: Bool
+    /// Optional inclusive start calendar day ("yyyy-MM-dd", e.g. "2026-12-01") for tracking & splitting.
+    /// Transactions dated before this day are excluded from Swipe-to-Sort, Split balances, and future Plaid imports.
+    public var trackingStartDay: String?
+    /// Last-write-wins timestamp for `trackingStartDay` so concurrent edits on the other phone never overwrite it.
+    public var trackingStartDayUpdatedAt: Date?
 
     public init(
         householdName: String = "Alex & Maya",
@@ -97,7 +102,9 @@ public struct CoupleProfile: Codable, Hashable, Sendable {
         activeUserRole: PartnerRole = .partnerA,
         hasCompletedOnboarding: Bool = true,
         hidePartnerASoloDetails: Bool = false,
-        hidePartnerBSoloDetails: Bool = false
+        hidePartnerBSoloDetails: Bool = false,
+        trackingStartDay: String? = nil,
+        trackingStartDayUpdatedAt: Date? = nil
     ) {
         self.householdName = householdName
         self.partnerA = partnerA
@@ -109,12 +116,15 @@ public struct CoupleProfile: Codable, Hashable, Sendable {
         self.hasCompletedOnboarding = hasCompletedOnboarding
         self.hidePartnerASoloDetails = hidePartnerASoloDetails
         self.hidePartnerBSoloDetails = hidePartnerBSoloDetails
+        self.trackingStartDay = trackingStartDay
+        self.trackingStartDayUpdatedAt = trackingStartDayUpdatedAt
     }
 
     private enum CodingKeys: String, CodingKey {
         case householdName, partnerA, partnerB, defaultSplitMode
         case currencyCode, monthlyMoneyDateDay, activeUserRole, hasCompletedOnboarding
         case hidePartnerASoloDetails, hidePartnerBSoloDetails
+        case trackingStartDay, trackingStartDayUpdatedAt
     }
 
     public init(from decoder: Decoder) throws {
@@ -129,6 +139,40 @@ public struct CoupleProfile: Codable, Hashable, Sendable {
         self.hasCompletedOnboarding = try c.decodeIfPresent(Bool.self, forKey: .hasCompletedOnboarding) ?? true
         self.hidePartnerASoloDetails = try c.decodeIfPresent(Bool.self, forKey: .hidePartnerASoloDetails) ?? false
         self.hidePartnerBSoloDetails = try c.decodeIfPresent(Bool.self, forKey: .hidePartnerBSoloDetails) ?? false
+        self.trackingStartDay = try c.decodeIfPresent(String.self, forKey: .trackingStartDay)
+        self.trackingStartDayUpdatedAt = try c.decodeIfPresent(Date.self, forKey: .trackingStartDayUpdatedAt)
+    }
+
+    public var trackingStartDate: Date? {
+        trackingStartDate(calendar: .current)
+    }
+
+    public func trackingStartDate(calendar: Calendar = .current) -> Date? {
+        guard let trackingStartDay else { return nil }
+        return DateHelpers.date(fromISODay: trackingStartDay, calendar: calendar)
+    }
+
+    public mutating func setTrackingStartDate(
+        _ date: Date?,
+        updatedAt: Date = Date(),
+        calendar: Calendar = .current
+    ) {
+        self.trackingStartDay = date.map { DateHelpers.isoDayString(for: $0, calendar: calendar) }
+        self.trackingStartDayUpdatedAt = updatedAt
+    }
+
+    /// Returns true if a transaction date falls strictly before the household's tracking start day.
+    public func isBeforeTrackingStart(_ date: Date, calendar: Calendar = .current) -> Bool {
+        guard let startDay = trackingStartDay, !startDay.isEmpty else { return false }
+        return DateHelpers.isoDayString(for: date, calendar: calendar) < startDay
+    }
+
+    /// Returns true if an ISO calendar day string ("yyyy-MM-dd", e.g. from Plaid) falls strictly before the tracking start day.
+    public func isISODayBeforeTrackingStart(_ isoDay: String) -> Bool {
+        guard let startDay = trackingStartDay, !startDay.isEmpty else { return false }
+        let normalized = String(isoDay.prefix(10))
+        guard normalized.count == 10 else { return false }
+        return normalized < startDay
     }
 
     public func partner(for role: PartnerRole) -> Partner {

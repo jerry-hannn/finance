@@ -38,4 +38,33 @@ public enum DateHelpers {
         comps.hour = 12
         return calendar.date(from: comps) ?? Date()
     }
+
+    /// Formats a date as a timezone-independent calendar day key ("yyyy-MM-dd") in `calendar`.
+    public static func isoDayString(for date: Date, calendar: Calendar = .current) -> String {
+        let comps = calendar.dateComponents([.year, .month, .day], from: date)
+        let y = comps.year ?? 2026
+        let m = comps.month ?? 1
+        let d = comps.day ?? 1
+        return String(format: "%04d-%02d-%02d", y, m, d)
+    }
+
+    /// Parses a "yyyy-MM-dd" calendar day key into local noon on that date.
+    public static func date(fromISODay isoDay: String, calendar: Calendar = .current) -> Date? {
+        let parts = isoDay.split(separator: "-")
+        guard parts.count == 3,
+              let year = Int(parts[0]),
+              let month = Int(parts[1]),
+              let day = Int(parts[2]),
+              (1...12).contains(month),
+              (1...31).contains(day) else {
+            return nil
+        }
+        return date(year: year, month: month, day: day, calendar: calendar)
+    }
+
+    /// Returns local noon on the 1st of the month containing `referenceDate`.
+    public static func startOfMonth(for referenceDate: Date = Date(), calendar: Calendar = .current) -> Date {
+        let comps = calendar.dateComponents([.year, .month], from: referenceDate)
+        return date(year: comps.year ?? 2026, month: comps.month ?? 1, day: 1, calendar: calendar)
+    }
 }

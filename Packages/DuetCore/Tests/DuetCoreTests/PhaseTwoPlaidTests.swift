@@ -914,4 +914,209 @@ final class PhaseTwoPlaidTests: XCTestCase {
         XCTAssertEqual(keptRent?.categoryId, DefaultCategories.rentId)
         XCTAssertEqual(keptRent?.split.mode, .even)
     }
+
+    func testTrackingStartDatePrunesOlderExpensesSkipsPlaidHistoryAndAllowsReimportWhenCleared() {
+        let acct = Account(
+            name: "Fidelity CMA",
+            institution: "Fidelity",
+            type: .checking,
+            ownership: .partnerA,
+            balance: 5000,
+            isManual: false,
+            externalProviderId: "fid_cma_1"
+        )
+        let novExpense = Transaction(
+            date: DateHelpers.date(year: 2026, month: 11, day: 28),
+            merchant: "Trader Joe's",
+            amount: 120,
+            kind: .expense,
+            categoryId: DefaultCategories.groceriesId,
+            accountId: acct.id,
+            paidBy: .partnerA,
+            split: .even,
+            isReviewed: true,
+            externalId: "plaid_nov_1"
+        )
+        let dec1Expense = Transaction(
+            date: DateHelpers.date(year: 2026, month: 12, day: 1),
+            merchant: "Sweetgreen",
+            amount: 24,
+            kind: .expense,
+            categoryId: DefaultCategories.diningId,
+            accountId: acct.id,
+            paidBy: .partnerA,
+            split: .personal,
+            isReviewed: false,
+            externalId: "plaid_dec_1"
+        )
+        let dec15Expense = Transaction(
+            date: DateHelpers.date(year: 2026, month: 12, day: 15),
+            merchant: "Whole Foods",
+            amount: 80,
+            kind: .expense,
+            categoryId: DefaultCategories.groceriesId,
+            accountId: acct.id,
+            paidBy: .partnerA,
+            split: .even,
+            isReviewed: true,
+            externalId: "plaid_dec_15"
+        )
+
+        let store = DuetStore(data: DuetWorkspaceData(
+            profile: CoupleProfile(),
+            accounts: [acct],
+            transactions: [novExpense, dec1Expense, dec15Expense]
+        ))
+
+        let decStart = DateHelpers.date(year: 2026, month: 12, day: 1)
+        XCTAssertEqual(store.countTransactionsBefore(decStart), 1)
+
+        // Setting tracking start date to Dec 1 drops Nov tx, keeps Dec 1 & Dec 15, preserves account balance & tombstones Nov tx
+        let dropped = store.setTrackingStartDate(decStart, pruneOlderTransactions: true)
+        XCTAssertEqual(dropped, 1)
+        XCTAssertEqual(store.data.profile.trackingStartDay, "2026-12-01")
+        XCTAssertEqual(store.data.transactions.count, 2)
+        XCTAssertFalse(store.data.transactions.contains { $0.id == novExpense.id })
+        XCTAssertTrue(store.data.deletedRecordIds.contains(novExpense.id))
+        XCTAssertEqual(store.data.accounts.first?.balance, 5000)
+
+        // Split balance only reflects Dec 15 ($80 / 2 = $40 owed to A), not dropped Nov ($120)
+        let balance = SplitEngine.computeBalanceSummary(
+            transactions: store.data.transactions,
+            settlements: [],
+            profile: store.data.profile
+        )
+        XCTAssertEqual(balance.netOwedToPartnerA, 40)
+
+        // Future Plaid sync with newly linked card bringing Nov & Dec transactions skips Nov automatically!
+        let newCardFeed = PlaidFeedPayload(
+            items: [],
+            usedTrialSlots: 2,
+            maxTrialSlots: 10,
+            accounts: [
+                PlaidSyncedAccount(
+                    accountId: "bilt_card_1",
+                    itemId: "item_bilt",
+                    partnerRole: .partnerA,
+                    institutionName: "Bilt",
+                    name: "Bilt Mastercard",
+                    officialName: nil,
+                    mask: "4242",
+                    type: "credit",
+                    subtype: "credit card",
+                    currentBalance: 450,
+                    availableBalance: nil,
+                    creditLimit: 10000,
+                    isoCurrencyCode: "USD",
+                    updatedAt: "2026-12-23T18:00:00Z"
+                )
+            ],
+            transactions: [
+                PlaidSyncedTransaction(
+                    transactionId: "bilt_nov_30",
+                    itemId: "item_bilt",
+                    accountId: "bilt_card_1",
+                    partnerRole: .partnerA,
+                    pendingTransactionId: nil,
+                    date: "2026-11-30",
+                    name: "OLD NOVEMBER DINNER",
+                    merchantName: "Old November Dinner",
+                    amount: 95,
+                    pending: false,
+                    categoryPrimary: "FOOD_AND_DRINK",
+                    categoryDetailed: "FOOD_AND_DRINK_RESTAURANT"
+                ),
+                PlaidSyncedTransaction(
+                    transactionId: "bilt_dec_20",
+                    itemId: "item_bilt",
+                    accountId: "bilt_card_1",
+                    partnerRole: .partnerA,
+                    pendingTransactionId: nil,
+                    date: "2026-12-20",
+                    name: "NEW DECEMBER COFFEE",
+                    merchantName: "Blue Bottle",
+                    amount: 8.50,
+                    pending: false,
+                    categoryPrimary: "FOOD_AND_DRINK",
+                    categoryDetailed: "FOOD_AND_DRINK_COFFEE"
+                )
+            ],
+            removedTransactionIds: [],
+            holdings: []
+        )
+
+        let syncReport = store.ingestPlaidFeed(newCardFeed)
+        XCTAssertEqual(syncReport.addedCount, 1)
+        XCTAssertEqual(syncReport.ignoredNoiseCount, 1)
+        XCTAssertFalse(store.data.transactions.contains { $0.externalId == "bilt_nov_30" })
+        XCTAssertTrue(store.data.transactions.contains { $0.externalId == "bilt_dec_20" })
+
+        // Clearing trackingStartDate allows the next Plaid sync to pull historical rows back cleanly
+        _ = store.setTrackingStartDate(nil, pruneOlderTransactions: false)
+        XCTAssertNil(store.data.profile.trackingStartDay)
+        let reimportReport = store.ingestPlaidFeed(newCardFeed)
+        XCTAssertEqual(reimportReport.addedCount, 1)
+        XCTAssertTrue(store.data.transactions.contains { $0.externalId == "bilt_nov_30" })
+    }
+
+    func testWorkspaceMergerPreservesTrackingStartDateWithLWWAndExcludesOlderTransactions() {
+        let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+        let acctId = UUID()
+
+        // Phone A (Jerry) sets tracking start date to Dec 1 at t0 + 10s
+        var jerryProfile = CoupleProfile(activeUserRole: .partnerA)
+        jerryProfile.setTrackingStartDate(DateHelpers.date(year: 2026, month: 12, day: 1), updatedAt: t0.addingTimeInterval(10))
+        let jerryData = DuetWorkspaceData(
+            lastModifiedAt: t0.addingTimeInterval(10),
+            profile: jerryProfile,
+            transactions: []
+        )
+
+        // Phone B (Alyssa) was offline, swiped a Dec expense at t0 + 60s (newer workspace lastModifiedAt!),
+        // and still had an unpruned Nov transaction in her local copy.
+        let alyssaProfile = CoupleProfile(activeUserRole: .partnerB)
+        let strayNovTx = Transaction(
+            date: DateHelpers.date(year: 2026, month: 11, day: 25),
+            merchant: "Old Coffee",
+            amount: 6,
+            kind: .expense,
+            categoryId: DefaultCategories.diningId,
+            accountId: acctId,
+            paidBy: .partnerB,
+            split: .even,
+            isReviewed: true
+        )
+        let decTx = Transaction(
+            date: DateHelpers.date(year: 2026, month: 12, day: 18),
+            merchant: "Dec Dinner",
+            amount: 60,
+            kind: .expense,
+            categoryId: DefaultCategories.diningId,
+            accountId: acctId,
+            paidBy: .partnerB,
+            split: .even,
+            isReviewed: true
+        )
+        let alyssaData = DuetWorkspaceData(
+            lastModifiedAt: t0.addingTimeInterval(60),
+            profile: alyssaProfile,
+            transactions: [strayNovTx, decTx]
+        )
+
+        // Merging on Alyssa's phone preserves Jerry's trackingStartDay AND drops the stray Nov tx while keeping Dec Dinner!
+        let mergedOnAlyssa = WorkspaceMerger.merge(local: alyssaData, remote: jerryData)
+        XCTAssertEqual(mergedOnAlyssa.profile.trackingStartDay, "2026-12-01")
+        XCTAssertEqual(mergedOnAlyssa.transactions.map(\.id), [decTx.id])
+
+        // If Alyssa later explicitly turns OFF the start date at t0 + 120s, her nil overrides Jerry's older timestamp
+        var clearedProfile = mergedOnAlyssa.profile
+        clearedProfile.setTrackingStartDate(nil, updatedAt: t0.addingTimeInterval(120))
+        let clearedAlyssa = DuetWorkspaceData(
+            lastModifiedAt: t0.addingTimeInterval(120),
+            profile: clearedProfile,
+            transactions: [decTx]
+        )
+        let mergedAfterClear = WorkspaceMerger.merge(local: jerryData, remote: clearedAlyssa)
+        XCTAssertNil(mergedAfterClear.profile.trackingStartDay)
+    }
 }

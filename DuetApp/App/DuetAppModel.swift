@@ -34,6 +34,7 @@ public final class DuetAppModel {
             .filter {
                 !$0.isReviewed
                     && $0.kind == .expense
+                    && !data.profile.isBeforeTrackingStart($0.date)
                     && !excludedIds.contains($0.categoryId)
                     && !data.profile.isTransactionMaskedForActiveViewer($0)
             }
@@ -299,6 +300,7 @@ public final class DuetAppModel {
         return data.transactions.filter { tx in
             guard tx.kind == .expense,
                   tx.isReviewed,
+                  !data.profile.isBeforeTrackingStart(tx.date),
                   !excludedIds.contains(tx.categoryId),
                   !data.profile.isTransactionMaskedForActiveViewer(tx) else {
                 return false
@@ -318,6 +320,34 @@ public final class DuetAppModel {
             showToast("Moved \(moved) expense\(moved == 1 ? "" : "s") back to Swipe to Sort")
         }
         return moved
+    }
+
+    public func countTransactionsBefore(_ date: Date) -> Int {
+        store.countTransactionsBefore(date)
+    }
+
+    public func unreviewedExpensesCountBefore(_ date: Date) -> Int {
+        let cutoffDay = DateHelpers.isoDayString(for: date)
+        return unreviewedTransactions.filter {
+            DateHelpers.isoDayString(for: $0.date) < cutoffDay
+        }.count
+    }
+
+    @discardableResult
+    public func setTrackingStartDate(_ date: Date?, pruneOlderTransactions: Bool = true) -> Int {
+        let dropped = store.setTrackingStartDate(date, pruneOlderTransactions: pruneOlderTransactions)
+        syncFromStore()
+        if let date {
+            let label = date.formatted(date: .abbreviated, time: .omitted)
+            if dropped > 0 {
+                showToast("Dropped \(dropped) older transaction\(dropped == 1 ? "" : "s") · Starting \(label)")
+            } else {
+                showToast("Tracking expenses from \(label)")
+            }
+        } else {
+            showToast("Tracking all transaction history")
+        }
+        return dropped
     }
 
     public func addReaction(transactionId: UUID, iconName: String, comment: String? = nil) {

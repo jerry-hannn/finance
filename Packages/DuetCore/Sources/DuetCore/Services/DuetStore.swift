@@ -472,7 +472,8 @@ public final class DuetStore {
     }
 
     /// Moves reviewed spending expenses (never transfers, card payments, investments, income,
-    /// or the other partner's private solo expenses) back into the Swipe-to-Sort queue.
+    /// transactions before the household's tracking start date, or the other partner's private solo expenses)
+    /// back into the Swipe-to-Sort queue.
     @discardableResult
     public func requeueReviewedExpenses(
         in month: MonthKey? = nil,
@@ -486,6 +487,7 @@ public final class DuetStore {
             let tx = data.transactions[idx]
             guard tx.kind == .expense,
                   tx.isReviewed,
+                  !data.profile.isBeforeTrackingStart(tx.date, calendar: calendar),
                   !excludedIds.contains(tx.categoryId),
                   !data.profile.isTransactionMaskedForActiveViewer(tx) else {
                 continue
@@ -503,6 +505,43 @@ public final class DuetStore {
             touchWorkspace()
         }
         return count
+    }
+
+    /// Counts how many stored transactions fall strictly before the calendar day of `date`.
+    public func countTransactionsBefore(_ date: Date, calendar: Calendar = .current) -> Int {
+        let cutoffDay = DateHelpers.isoDayString(for: date, calendar: calendar)
+        return data.transactions.filter {
+            DateHelpers.isoDayString(for: $0.date, calendar: calendar) < cutoffDay
+        }.count
+    }
+
+    /// Sets the household's inclusive tracking start date (synced across both phones) and optionally
+    /// drops all existing transactions strictly before that calendar day without altering account balances.
+    /// Future Plaid & bank syncs automatically skip transactions older than this date.
+    @discardableResult
+    public func setTrackingStartDate(
+        _ date: Date?,
+        pruneOlderTransactions: Bool = true,
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) -> Int {
+        data.profile.setTrackingStartDate(date, updatedAt: now, calendar: calendar)
+        var droppedCount = 0
+
+        if pruneOlderTransactions, date != nil {
+            let toDrop = data.transactions.filter {
+                data.profile.isBeforeTrackingStart($0.date, calendar: calendar)
+            }
+            if !toDrop.isEmpty {
+                let dropIds = Set(toDrop.map(\.id))
+                data.transactions.removeAll { dropIds.contains($0.id) }
+                data.deletedRecordIds.formUnion(dropIds)
+                droppedCount = toDrop.count
+            }
+        }
+
+        touchWorkspace()
+        return droppedCount
     }
 
     public func addReaction(transactionId: UUID, reaction: PartnerReaction) {
@@ -782,6 +821,10 @@ public final class DuetStore {
         let accountTypeById = Dictionary(uniqueKeysWithValues: data.accounts.map { ($0.id, $0.type) })
         var report = IngestionBatchReport()
         for tx in result.importedTransactions {
+            if data.profile.isBeforeTrackingStart(tx.date) {
+                report.ignoredNoiseCount += 1
+                continue
+            }
             let decision = TransactionIngestionEngine.evaluateIncoming(
                 date: tx.date,
                 merchant: tx.merchant,
@@ -887,6 +930,10 @@ public final class DuetStore {
         var upgradedPendingIds: Set<String> = []
 
         for incoming in sortedIncoming {
+            if data.profile.isISODayBeforeTrackingStart(incoming.date) {
+                report.ignoredNoiseCount += 1
+                continue
+            }
             let txDate = isoDateParser.date(from: incoming.date) ?? now
             let displayMerchant = (incoming.merchantName?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false)
                 ? incoming.merchantName!.trimmingCharacters(in: .whitespacesAndNewlines)

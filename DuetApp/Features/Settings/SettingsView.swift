@@ -23,6 +23,8 @@ struct SettingsView: View {
     @State private var showSetupWizard = false
     @State private var showResetAlert = false
     @State private var showFreshStartAlert = false
+    @State private var pendingTrackingStartDate: Date?
+    @State private var showTrackingStartConfirm = false
 
     var body: some View {
         NavigationStack {
@@ -113,6 +115,28 @@ struct SettingsView: View {
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text("Clears sample transactions and accounts so you can link your real banks or log expenses from scratch.")
+            }
+            .confirmationDialog(
+                "Drop transactions before \(pendingTrackingStartDate?.formatted(date: .abbreviated, time: .omitted) ?? "")?",
+                isPresented: $showTrackingStartConfirm,
+                titleVisibility: .visible
+            ) {
+                if let cutoff = pendingTrackingStartDate {
+                    let count = model.countTransactionsBefore(cutoff)
+                    Button("Drop \(count) Older Transaction\(count == 1 ? "" : "s")", role: .destructive) {
+                        _ = model.setTrackingStartDate(cutoff, pruneOlderTransactions: true)
+                        pendingTrackingStartDate = nil
+                        DuetHaptics.medium()
+                    }
+                }
+                Button("Cancel", role: .cancel) {
+                    pendingTrackingStartDate = nil
+                }
+            } message: {
+                if let cutoff = pendingTrackingStartDate {
+                    let count = model.countTransactionsBefore(cutoff)
+                    Text("Removes \(count) transaction\(count == 1 ? "" : "s") before \(cutoff.formatted(date: .abbreviated, time: .omitted)) and skips older bank imports going forward. Account balances stay intact, and you can turn this off anytime to re-import history on your next sync.")
+                }
             }
         }
     }
@@ -230,11 +254,16 @@ struct SettingsView: View {
         .buttonStyle(.plain)
     }
 
-    // MARK: - Split Preferences Card
+    // MARK: - Split & Tracking Preferences Card
 
     private var splitDefaultsCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SectionLabel("Default Split Style")
+        let monthStart = DateHelpers.startOfMonth()
+        let monthStartShort = monthStart.formatted(.dateTime.month(.abbreviated).day())
+        let olderCount = model.countTransactionsBefore(monthStart)
+        let activeCutoff = model.profile.trackingStartDate
+
+        return VStack(alignment: .leading, spacing: 12) {
+            SectionLabel("Split & Tracking")
 
             Picker("Default Split", selection: Binding(
                 get: { model.profile.defaultSplitMode == .personal ? SplitMode.personal : SplitMode.even },
@@ -253,8 +282,104 @@ struct SettingsView: View {
             Text("Swipe up for 50/50, right for yourself, left for your partner, or tap Custom for exact splits.")
                 .font(.caption2)
                 .foregroundStyle(DuetTheme.textMuted)
+
+            Divider().overlay(DuetTheme.separator)
+
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 12) {
+                    SymbolBadge(systemName: "calendar", tint: DuetTheme.amber, size: 36)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Start Tracking From")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(DuetTheme.textPrimary)
+                        Text(
+                            activeCutoff.map {
+                                "Skips imports & splits before \($0.formatted(date: .abbreviated, time: .omitted))"
+                            } ?? "Importing all available bank history"
+                        )
+                        .font(.caption)
+                        .foregroundStyle(DuetTheme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer()
+                    Toggle("", isOn: Binding(
+                        get: { activeCutoff != nil },
+                        set: { enabled in
+                            if enabled {
+                                requestTrackingStartDate(monthStart)
+                            } else {
+                                _ = model.setTrackingStartDate(nil, pruneOlderTransactions: false)
+                                DuetHaptics.tap()
+                            }
+                        }
+                    ))
+                    .labelsHidden()
+                    .tint(DuetTheme.mint)
+                }
+
+                if let activeCutoff {
+                    HStack(spacing: 10) {
+                        DatePicker(
+                            "Start Date",
+                            selection: Binding(
+                                get: { activeCutoff },
+                                set: { newDate in
+                                    requestTrackingStartDate(newDate)
+                                }
+                            ),
+                            in: ...Date(),
+                            displayedComponents: .date
+                        )
+                        .datePickerStyle(.compact)
+                        .labelsHidden()
+                        .tint(DuetTheme.mint)
+
+                        Spacer()
+
+                        if DateHelpers.isoDayString(for: activeCutoff) != DateHelpers.isoDayString(for: monthStart) {
+                            Button("Use \(monthStartShort)") {
+                                requestTrackingStartDate(monthStart)
+                            }
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(DuetTheme.textPrimary)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(Capsule().fill(DuetTheme.surfaceElevated))
+                        }
+                    }
+                    .padding(.leading, 48)
+                } else if olderCount > 0 {
+                    Button {
+                        requestTrackingStartDate(monthStart)
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "calendar.badge.minus")
+                                .font(.caption2.weight(.semibold))
+                            Text("Drop \(olderCount) Older Than \(monthStartShort)")
+                                .font(.caption.weight(.semibold))
+                        }
+                        .foregroundStyle(DuetTheme.amber)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
+                        .background(Capsule().fill(DuetTheme.amber.opacity(0.12)))
+                    }
+                    .padding(.leading, 48)
+                }
+            }
         }
         .duetCard()
+    }
+
+    private func requestTrackingStartDate(_ date: Date) {
+        let olderCount = model.countTransactionsBefore(date)
+        if olderCount > 0 {
+            pendingTrackingStartDate = date
+            showTrackingStartConfirm = true
+            DuetHaptics.tap()
+        } else {
+            _ = model.setTrackingStartDate(date, pruneOlderTransactions: true)
+            DuetHaptics.success()
+        }
     }
 
     // MARK: - Sync, Banks & Privacy Card

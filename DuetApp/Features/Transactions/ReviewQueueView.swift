@@ -19,9 +19,18 @@ struct ReviewQueueView: View {
     @State private var customTarget: DuetCore.Transaction?
     @State private var showRequeueConfirm = false
     @State private var pendingRequeueMonthOnly = true
+    @State private var showDropOlderConfirm = false
 
     private let horizontalThreshold: CGFloat = 100
     private let upThreshold: CGFloat = 95
+
+    private var currentMonthStart: Date {
+        DateHelpers.startOfMonth()
+    }
+
+    private var currentMonthStartShort: String {
+        currentMonthStart.formatted(.dateTime.month(.abbreviated).day())
+    }
 
     private enum SwipeDirection {
         case left
@@ -95,6 +104,8 @@ struct ReviewQueueView: View {
     var body: some View {
         let reviewedMonthCount = model.reviewedSortableExpensesCount(in: model.selectedMonth)
         let reviewedAllCount = model.reviewedSortableExpensesCount(in: nil)
+        let olderUnreviewedCount = model.unreviewedExpensesCountBefore(currentMonthStart)
+        let olderTotalCount = model.countTransactionsBefore(currentMonthStart)
 
         NavigationStack {
             VStack(spacing: 14) {
@@ -118,6 +129,48 @@ struct ReviewQueueView: View {
                 }
                 .padding(.horizontal, 18)
                 .padding(.top, 4)
+
+                if olderUnreviewedCount > 0 {
+                    HStack(spacing: 10) {
+                        Image(systemName: "calendar.badge.minus")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(DuetTheme.amber)
+                        Text("\(olderUnreviewedCount) unsorted from before \(currentMonthStartShort)")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(DuetTheme.textSecondary)
+                            .lineLimit(1)
+                        Spacer()
+                        Button {
+                            showDropOlderConfirm = true
+                            DuetHaptics.tap()
+                        } label: {
+                            Text("Drop Older")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(DuetTheme.textPrimary)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(
+                                    Capsule()
+                                        .fill(DuetTheme.surfaceElevated)
+                                )
+                                .overlay(
+                                    Capsule()
+                                        .strokeBorder(DuetTheme.borderHighlight, lineWidth: 0.75)
+                                )
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(DuetTheme.surface)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(DuetTheme.borderSubtle, lineWidth: 0.75)
+                    )
+                    .padding(.horizontal, 18)
+                }
 
                 if let current = queue.first {
                     Spacer(minLength: 4)
@@ -275,8 +328,16 @@ struct ReviewQueueView: View {
                     Button("Close") { dismiss() }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    if reviewedAllCount > 0 || !skippedIds.isEmpty {
+                    if reviewedAllCount > 0 || !skippedIds.isEmpty || olderTotalCount > 0 {
                         Menu {
+                            if olderTotalCount > 0 {
+                                Button(role: .destructive) {
+                                    showDropOlderConfirm = true
+                                } label: {
+                                    Label("Drop Older Than \(currentMonthStartShort) (\(olderTotalCount))", systemImage: "calendar.badge.minus")
+                                }
+                                Divider()
+                            }
                             if !skippedIds.isEmpty {
                                 Button {
                                     skippedIds.removeAll()
@@ -307,6 +368,21 @@ struct ReviewQueueView: View {
                         }
                     }
                 }
+            }
+            .confirmationDialog(
+                "Drop transactions before \(currentMonthStartShort)?",
+                isPresented: $showDropOlderConfirm,
+                titleVisibility: .visible
+            ) {
+                Button("Drop \(olderTotalCount) & Start From \(currentMonthStartShort)", role: .destructive) {
+                    skippedIds.removeAll()
+                    undoStack.removeAll()
+                    _ = model.setTrackingStartDate(currentMonthStart, pruneOlderTransactions: true)
+                    DuetHaptics.medium()
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Removes \(olderTotalCount) transaction\(olderTotalCount == 1 ? "" : "s") before \(currentMonthStart.formatted(date: .abbreviated, time: .omitted)) and skips older bank imports going forward. Account balances stay intact, and you can adjust this date anytime in Settings.")
             }
             .confirmationDialog(
                 pendingRequeueMonthOnly

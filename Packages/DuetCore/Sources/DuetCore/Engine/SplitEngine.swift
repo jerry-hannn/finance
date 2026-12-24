@@ -228,6 +228,7 @@ public enum SplitEngine {
         var treatsB = 0
 
         for tx in transactions where tx.kind == .expense {
+            guard !profile.isBeforeTrackingStart(tx.date) else { continue }
             if tx.split.mode == .treat {
                 totalSharedSpend += tx.amount
                 if tx.paidBy == .partnerA {
@@ -258,6 +259,7 @@ public enum SplitEngine {
 
         var totalSettled: Decimal = 0
         for settlement in settlements {
+            guard !profile.isBeforeTrackingStart(settlement.date) else { continue }
             let amt = CurrencyFormatter.roundCents(settlement.amount)
             totalSettled += amt
             if settlement.fromPartner == .partnerB && settlement.toPartner == .partnerA {

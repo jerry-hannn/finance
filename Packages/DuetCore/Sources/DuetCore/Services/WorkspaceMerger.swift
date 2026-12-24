@@ -9,7 +9,8 @@ public enum WorkspaceMerger {
         let combinedDeleted = local.deletedRecordIds.union(remote.deletedRecordIds)
 
         // Profile: prefer the more recently modified workspace, keep device-local `activeUserRole`,
-        // and treat each phone as authoritative for its own partner's Solo Privacy setting!
+        // treat each phone as authoritative for its own partner's Solo Privacy setting,
+        // and resolve `trackingStartDay` via its own last-write-wins timestamp so concurrent swipes never clobber it.
         var mergedProfile = remote.lastModifiedAt > local.lastModifiedAt ? remote.profile : local.profile
         mergedProfile.activeUserRole = local.profile.activeUserRole
         switch local.profile.activeUserRole {
@@ -21,12 +22,31 @@ public enum WorkspaceMerger {
             mergedProfile.hidePartnerASoloDetails = remote.profile.hidePartnerASoloDetails
         }
 
-        // Transactions: union by ID, resolve edits by `updatedAt` (with reaction union!), honor tombstones.
+        switch (local.profile.trackingStartDayUpdatedAt, remote.profile.trackingStartDayUpdatedAt) {
+        case let (localTs?, remoteTs?):
+            if remoteTs > localTs {
+                mergedProfile.trackingStartDay = remote.profile.trackingStartDay
+                mergedProfile.trackingStartDayUpdatedAt = remoteTs
+            } else {
+                mergedProfile.trackingStartDay = local.profile.trackingStartDay
+                mergedProfile.trackingStartDayUpdatedAt = localTs
+            }
+        case let (localTs?, nil):
+            mergedProfile.trackingStartDay = local.profile.trackingStartDay
+            mergedProfile.trackingStartDayUpdatedAt = localTs
+        case let (nil, remoteTs?):
+            mergedProfile.trackingStartDay = remote.profile.trackingStartDay
+            mergedProfile.trackingStartDayUpdatedAt = remoteTs
+        case (nil, nil):
+            break
+        }
+
+        // Transactions: union by ID, resolve edits by `updatedAt` (with reaction union!), honor tombstones & trackingStartDay.
         let mergedTransactions = mergeTransactions(
             local: local.transactions,
             remote: remote.transactions,
             deleted: combinedDeleted
-        )
+        ).filter { !mergedProfile.isBeforeTrackingStart($0.date) }
 
         // Accounts: union by ID, prefer newer `lastSyncedAt` and merge balance history points.
         let mergedAccounts = mergeAccounts(

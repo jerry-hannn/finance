@@ -45,7 +45,7 @@ struct TransactionsView: View {
             case .all: break
             case .unreviewed:
                 let catExcluded = model.category(for: tx.categoryId).isExcludedFromBudget
-                if tx.isReviewed || tx.kind != .expense || catExcluded || model.isMasked(tx) { return false }
+                if tx.isReviewed || tx.kind != .expense || catExcluded || model.isMasked(tx) || model.profile.isBeforeTrackingStart(tx.date) { return false }
             case .shared:
                 if tx.kind != .expense || !tx.split.mode.isSharedExperience { return false }
             case .solo:
