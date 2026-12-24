@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { decryptSecret, encryptSecret } from "../src/crypto.ts";
 import { createWorkerHandler } from "../src/index.ts";
-import type { PlaidAccountAPI, PlaidClient, PlaidTransactionAPI } from "../src/plaid.ts";
+import { PlaidClientError, type PlaidAccountAPI, type PlaidClient, type PlaidTransactionAPI } from "../src/plaid.ts";
 import type { Env } from "../src/types.ts";
 
 /** Minimal D1-compatible adapter backed by real SQLite executing migrations/0001_init.sql. */
@@ -643,3 +643,258 @@ test("Fidelity sync caches Roth IRA/401k holdings, surfaces CMA cash activity wi
   await flush();
   assert.equal(invTxCalls, 2);
 });
+
+test("Fidelity depository CMA diagnostics, /transactions/refresh nudge, /transactions/get fallback, cursor replay & Update Mode consent", async () => {
+  const { db, raw } = createSqliteD1();
+  const env: Env = {
+    DB: db,
+    PLAID_ENV: "production",
+    PLAID_CLIENT_ID: "client_test",
+    PLAID_SECRET: "secret_test",
+    TOKEN_ENCRYPTION_KEY: "unit-test-encryption-key-material-32bytes!",
+    PLAID_TRIAL_MAX_ITEMS: "10",
+  };
+
+  const cmaAccounts: PlaidAccountAPI[] = [
+    {
+      account_id: "fid_roth",
+      name: "ROTH IRA",
+      official_name: "ROTH IRA",
+      mask: "1111",
+      type: "investment",
+      subtype: "roth",
+      balances: { current: 25000, available: null, limit: null, iso_currency_code: "USD" },
+    },
+    {
+      account_id: "fid_cma_dep",
+      name: "Cash Management (Individual - TOD)",
+      official_name: "Cash Management (Individual - TOD)",
+      mask: "2222",
+      type: "depository",
+      subtype: "cash management",
+      balances: { current: 8400, available: 8400, limit: null, iso_currency_code: "USD" },
+    },
+  ];
+
+  let phase: "not_ready" | "fallback_get" | "stale_cursor_replay" = "not_ready";
+  let refreshCalls = 0;
+  const syncCursorsSeen: Array<string | null | undefined> = [];
+  let lastUpdateAdditionalProducts: string[] | undefined;
+
+  const mockPlaid: PlaidClient = {
+    async createLinkToken(params) {
+      lastUpdateAdditionalProducts = params.additionalConsentedProducts;
+      return { link_token: "link-cma-test", expiration: "2026-12-30T00:00:00Z" };
+    },
+    async exchangePublicToken() {
+      return { access_token: "access-fid-cma", item_id: "item_fid_cma" };
+    },
+    async getItem() {
+      return {
+        item: {
+          item_id: "item_fid_cma",
+          institution_id: "ins_12",
+          products: ["investments"],
+          billed_products: ["investments"],
+          consented_products: ["investments"],
+          available_products: ["transactions", "balance"],
+        },
+      };
+    },
+    async getAccounts() {
+      return { accounts: cmaAccounts, item: { item_id: "item_fid_cma", institution_id: "ins_12" } };
+    },
+    async syncTransactions(_accessToken, cursor) {
+      syncCursorsSeen.push(cursor);
+      if (phase === "not_ready") {
+        return {
+          added: [],
+          modified: [],
+          removedIds: [],
+          nextCursor: "",
+          transactionsUpdateStatus: "NOT_READY",
+        };
+      }
+      if (phase === "fallback_get") {
+        return {
+          added: [],
+          modified: [],
+          removedIds: [],
+          nextCursor: "cur_empty_1",
+          transactionsUpdateStatus: "HISTORICAL_UPDATE_COMPLETE",
+        };
+      }
+      // phase === "stale_cursor_replay": non-empty cursor returns 0, replay with null returns tx
+      if (cursor) {
+        return {
+          added: [],
+          modified: [],
+          removedIds: [],
+          nextCursor: cursor,
+          transactionsUpdateStatus: "HISTORICAL_UPDATE_COMPLETE",
+        };
+      }
+      return {
+        added: [
+          {
+            transaction_id: "cma_replay_tx_1",
+            account_id: "fid_cma_dep",
+            pending_transaction_id: null,
+            date: "2026-12-22",
+            name: "DIRECT DEPOSIT PAYROLL",
+            merchant_name: null,
+            amount: -3200,
+            pending: false,
+            personal_finance_category: { primary: "INCOME", detailed: "INCOME_WAGES" },
+          },
+        ],
+        modified: [],
+        removedIds: [],
+        nextCursor: "cur_replayed_2",
+        transactionsUpdateStatus: "HISTORICAL_UPDATE_COMPLETE",
+      };
+    },
+    async getTransactions() {
+      if (phase === "not_ready") {
+        throw new PlaidClientError("Product not ready", 400, "PRODUCT_NOT_READY", "ITEM_ERROR");
+      }
+      if (phase === "fallback_get") {
+        return {
+          accounts: cmaAccounts,
+          totalTransactions: 1,
+          transactions: [
+            {
+              transaction_id: "cma_get_tx_1",
+              account_id: "fid_cma_dep",
+              pending_transaction_id: null,
+              date: "2026-12-21",
+              name: "CHASE CREDIT CRD EPAY",
+              merchant_name: "Chase",
+              amount: 950.25,
+              pending: false,
+              personal_finance_category: { primary: "LOAN_PAYMENTS", detailed: "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT" },
+            },
+          ],
+        };
+      }
+      return { accounts: cmaAccounts, totalTransactions: 0, transactions: [] };
+    },
+    async refreshTransactions() {
+      refreshCalls += 1;
+    },
+    async getInvestmentsHoldings() {
+      return { accounts: cmaAccounts, holdings: [], securities: [] };
+    },
+    async getInvestmentsTransactions() {
+      return { accounts: cmaAccounts, investmentTransactions: [], securities: [] };
+    },
+    async removeItem() {},
+  };
+
+  const worker = createWorkerHandler(() => mockPlaid);
+  const { ctx } = makeCtx();
+
+  const createRes = await worker.fetch(
+    new Request("https://duet-sync.workers.dev/api/households", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    }),
+    env,
+    ctx
+  );
+  const { syncToken } = (await createRes.json()) as any;
+  const authHeaders = {
+    Authorization: `Bearer ${syncToken}`,
+    "Content-Type": "application/json",
+  };
+
+  // 1. Exchange during NOT_READY -> surfaces loading diagnostic, keeps cursor NULL, does NOT call refresh on exchange
+  const exRes = await worker.fetch(
+    new Request("https://duet-sync.workers.dev/api/plaid/exchange", {
+      method: "POST",
+      headers: authHeaders,
+      body: JSON.stringify({
+        publicToken: "pub_fid_cma",
+        partnerRole: "partnerA",
+        institutionId: "ins_12",
+        institutionName: "Fidelity",
+      }),
+    }),
+    env,
+    ctx
+  );
+  assert.equal(exRes.status, 201);
+  assert.equal(refreshCalls, 0);
+  const rowAfterExchange = raw
+    .prepare("SELECT cursor, status, error_message FROM plaid_items WHERE item_id = 'item_fid_cma'")
+    .get() as any;
+  assert.equal(rowAfterExchange.cursor, null, "NOT_READY must not store an empty cursor");
+  assert.equal(rowAfterExchange.status, "active");
+  assert.match(rowAfterExchange.error_message, /NOT_READY/);
+
+  // 2. Manual sync while still NOT_READY -> triggers /transactions/refresh nudge
+  const sync1Res = await worker.fetch(
+    new Request("https://duet-sync.workers.dev/api/plaid/sync", {
+      method: "POST",
+      headers: authHeaders,
+      body: JSON.stringify({ itemId: "item_fid_cma" }),
+    }),
+    env,
+    ctx
+  );
+  assert.equal(sync1Res.status, 200);
+  const sync1Body = (await sync1Res.json()) as any;
+  assert.equal(refreshCalls, 1, "Manual sync with 0 depository tx should nudge /transactions/refresh");
+  assert.equal(sync1Body.syncedItems[0].txRefreshStatus, "requested");
+
+  // 3. Update Mode inspects /item/get and asks for missing "transactions" consent (not already-consented "investments")
+  const updRes = await worker.fetch(
+    new Request("https://duet-sync.workers.dev/api/plaid/link-token", {
+      method: "POST",
+      headers: authHeaders,
+      body: JSON.stringify({ partnerRole: "partnerA", itemId: "item_fid_cma" }),
+    }),
+    env,
+    ctx
+  );
+  assert.equal(updRes.status, 200);
+  assert.deepEqual(lastUpdateAdditionalProducts, ["transactions"]);
+
+  // 4. Fallback /transactions/get populates CMA transaction and clears error_message
+  phase = "fallback_get";
+  const sync2Res = await worker.fetch(
+    new Request("https://duet-sync.workers.dev/api/plaid/sync", {
+      method: "POST",
+      headers: authHeaders,
+      body: JSON.stringify({ itemId: "item_fid_cma" }),
+    }),
+    env,
+    ctx
+  );
+  assert.equal(sync2Res.status, 200);
+  const sync2Body = (await sync2Res.json()) as any;
+  assert.equal(sync2Body.transactions.length, 1);
+  assert.equal(sync2Body.transactions[0].transactionId, "cma_get_tx_1");
+  assert.equal(sync2Body.items[0].errorMessage, null, "error_message must clear once tx are present");
+
+  // 5. Stale cursor self-heal: clear transactions table while keeping non-empty cursor -> replays from null cursor
+  raw.exec("DELETE FROM plaid_transactions WHERE item_id = 'item_fid_cma'");
+  phase = "stale_cursor_replay";
+  syncCursorsSeen.length = 0;
+  const sync3Res = await worker.fetch(
+    new Request("https://duet-sync.workers.dev/api/plaid/sync", {
+      method: "POST",
+      headers: authHeaders,
+      body: JSON.stringify({ itemId: "item_fid_cma" }),
+    }),
+    env,
+    ctx
+  );
+  assert.equal(sync3Res.status, 200);
+  const sync3Body = (await sync3Res.json()) as any;
+  assert.deepEqual(syncCursorsSeen, ["cur_empty_1", null], "Should replay /transactions/sync from null cursor");
+  assert.equal(sync3Body.transactions.length, 1);
+  assert.equal(sync3Body.transactions[0].transactionId, "cma_replay_tx_1");
+});
+

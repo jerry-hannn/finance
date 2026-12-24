@@ -13,6 +13,7 @@ import {
   type PlaidAccountAPI,
   type PlaidClient,
   type PlaidSecurityAPI,
+  type PlaidTransactionAPI,
 } from "./plaid.ts";
 import type {
   Env,
@@ -140,39 +141,169 @@ async function authenticateHousehold(request: Request, env: Env): Promise<Househ
   return row ?? null;
 }
 
+type SyncTriggerSource = "manual" | "exchange" | "webhook" | "cron";
+
 async function syncSinglePlaidItem(
   item: PlaidItemRow,
   env: Env,
-  plaid: PlaidClient
+  plaid: PlaidClient,
+  options: { trigger?: SyncTriggerSource } = {}
 ): Promise<{
   added: number;
   modified: number;
   removed: number;
   holdingsCount: number;
+  txSyncStatus: string;
+  txGetStatus: string;
+  txRefreshStatus: string;
   invTxStatus: string;
   invTxRawCount: number;
 }> {
   const encKey = getEncryptionKey(env);
   const accessToken = await decryptSecret(item.access_token_enc, encKey);
   const nowIso = new Date().toISOString();
+  const trigger: SyncTriggerSource = options.trigger ?? "manual";
 
   try {
     const accountsResp = await plaid.getAccounts(accessToken);
 
-    // Standard Transactions sync (checking/savings/credit cards). Gracefully ignore if brokerage-only Item doesn't support Transactions.
+    const existingTxRow = await env.DB.prepare(
+      "SELECT COUNT(*) as cnt FROM plaid_transactions WHERE item_id = ? AND removed = 0"
+    )
+      .bind(item.item_id)
+      .first<{ cnt: number }>();
+    const existingTxCount = Number(existingTxRow?.cnt ?? 0);
+
+    const hasDepositoryOrCredit = accountsResp.accounts.some((a) => {
+      const t = a.type.toLowerCase();
+      return t === "depository" || t === "credit";
+    });
+    const hasInvestmentAccounts = accountsResp.accounts.some(
+      (a) => a.type.toLowerCase() === "investment"
+    );
+
+    // Standard Transactions sync (checking/savings/CMA depository/credit cards).
     let txSync: {
-      added: Awaited<ReturnType<PlaidClient["syncTransactions"]>>["added"];
-      modified: Awaited<ReturnType<PlaidClient["syncTransactions"]>>["modified"];
+      added: PlaidTransactionAPI[];
+      modified: PlaidTransactionAPI[];
       removedIds: string[];
       nextCursor: string;
-    } = { added: [], modified: [], removedIds: [], nextCursor: item.cursor ?? "" };
+      transactionsUpdateStatus?: string | null;
+    } = {
+      added: [],
+      modified: [],
+      removedIds: [],
+      nextCursor: item.cursor ?? "",
+      transactionsUpdateStatus: null,
+    };
+
+    let txSyncStatus = "ok";
+    let txGetStatus = "skipped";
+    let txRefreshStatus = "skipped";
+    let needsTransactionsConsent = false;
+    let nextCursorToSave: string | null = item.cursor && item.cursor.length > 0 ? item.cursor : null;
+    const standardTxById = new Map<string, PlaidTransactionAPI>();
 
     try {
-      txSync = await plaid.syncTransactions(accessToken, item.cursor);
+      txSync = await plaid.syncTransactions(accessToken, nextCursorToSave);
+      if (txSync.transactionsUpdateStatus) {
+        txSyncStatus = txSync.transactionsUpdateStatus;
+      }
+
+      // Self-heal: if D1 has 0 stored transactions for this Item but a cursor was already saved,
+      // replay /transactions/sync from scratch once so we never stay stuck behind an empty cursor.
+      if (
+        existingTxCount === 0 &&
+        txSync.added.length === 0 &&
+        txSync.modified.length === 0 &&
+        nextCursorToSave !== null
+      ) {
+        const fullReplay = await plaid.syncTransactions(accessToken, null);
+        txSync = fullReplay;
+        txSyncStatus = fullReplay.transactionsUpdateStatus
+          ? `${fullReplay.transactionsUpdateStatus}(replay)`
+          : "ok(replay)";
+      }
+
+      if (txSync.nextCursor && txSync.transactionsUpdateStatus !== "NOT_READY") {
+        nextCursorToSave = txSync.nextCursor;
+      }
     } catch (err) {
-      const ignoredCodes = new Set(["PRODUCTS_NOT_SUPPORTED", "NO_ACCOUNTS", "PRODUCT_NOT_READY"]);
-      if (!(err instanceof PlaidClientError && err.errorCode && ignoredCodes.has(err.errorCode))) {
+      if (
+        err instanceof PlaidClientError &&
+        (err.errorCode === "ADDITIONAL_CONSENT_REQUIRED" || err.errorCode === "PRODUCT_NOT_ENABLED")
+      ) {
+        txSyncStatus = err.errorCode;
+        if (hasDepositoryOrCredit) {
+          needsTransactionsConsent = true;
+        }
+      } else if (
+        err instanceof PlaidClientError &&
+        err.errorCode &&
+        ["PRODUCTS_NOT_SUPPORTED", "NO_ACCOUNTS", "PRODUCT_NOT_READY"].includes(err.errorCode)
+      ) {
+        txSyncStatus = err.errorCode;
+      } else {
         throw err;
+      }
+    }
+
+    for (const tx of [...txSync.added, ...txSync.modified]) {
+      standardTxById.set(tx.transaction_id, tx);
+    }
+
+    // Fallback: if this Item has a depository/credit account (like Fidelity CMA) and /transactions/sync
+    // produced 0 rows while D1 still has 0 rows, try /transactions/get (90-day window) directly.
+    if (
+      hasDepositoryOrCredit &&
+      !needsTransactionsConsent &&
+      existingTxCount === 0 &&
+      standardTxById.size === 0 &&
+      plaid.getTransactions
+    ) {
+      try {
+        const txGetResp = await plaid.getTransactions(
+          accessToken,
+          isoDateDaysAgo(90),
+          isoDateDaysAgo(0)
+        );
+        txGetStatus = `ok(${txGetResp.transactions.length})`;
+        for (const tx of txGetResp.transactions) {
+          if (!standardTxById.has(tx.transaction_id)) {
+            standardTxById.set(tx.transaction_id, tx);
+          }
+        }
+      } catch (err) {
+        if (err instanceof PlaidClientError) {
+          txGetStatus = err.errorCode ?? `HTTP_${err.status}`;
+          if (err.errorCode === "ADDITIONAL_CONSENT_REQUIRED" || err.errorCode === "PRODUCT_NOT_ENABLED") {
+            needsTransactionsConsent = true;
+          }
+        } else {
+          txGetStatus = "error";
+        }
+      }
+    }
+
+    // Manual on-demand nudge: if still 0 standard transactions on a depository/credit Item,
+    // ask Plaid to pull fresh transactions from the institution via /transactions/refresh (free on Trial).
+    if (
+      trigger === "manual" &&
+      hasDepositoryOrCredit &&
+      !needsTransactionsConsent &&
+      existingTxCount === 0 &&
+      standardTxById.size === 0 &&
+      plaid.refreshTransactions
+    ) {
+      try {
+        await plaid.refreshTransactions(accessToken);
+        txRefreshStatus = "requested";
+      } catch (err) {
+        if (err instanceof PlaidClientError) {
+          txRefreshStatus = err.errorCode ?? `HTTP_${err.status}`;
+        } else {
+          txRefreshStatus = "error";
+        }
       }
     }
 
@@ -185,12 +316,14 @@ async function syncSinglePlaidItem(
     let holdingsCount = 0;
     let invTxAddedCount = 0;
     let invTxRawCount = 0;
+    let invNonRetRaw = 0;
+    const invNonRetSkipped: Record<string, number> = {};
     let invTxStatus = "skipped";
     let needsInvestmentsConsent = false;
 
-    const hasInvestmentAccounts = accountsResp.accounts.some(
-      (a) => a.type.toLowerCase() === "investment"
-    );
+    const recordInvSkip = (reason: string) => {
+      invNonRetSkipped[reason] = (invNonRetSkipped[reason] ?? 0) + 1;
+    };
 
     // Fetch Investments Holdings & CMA Cash Activity for brokerages / Fidelity CMA / Roth IRA / 401k.
     if (hasInvestmentAccounts) {
@@ -305,19 +438,35 @@ async function syncSinglePlaidItem(
             if (!acct) continue;
             // Keep Roth IRA / 401k / workplace retirement accounts in Holdings only — never flood spending feed with retirement trades.
             if (isRetirementAccount(acct)) continue;
+            invNonRetRaw += 1;
 
             const txType = (invTx.type ?? "").toLowerCase();
             const txSub = (invTx.subtype ?? "").toLowerCase();
             const rawName = (invTx.name ?? "").trim();
-            if (!rawName || invTx.amount === 0) continue;
+            if (!rawName || invTx.amount === 0) {
+              recordInvSkip("empty_or_zero");
+              continue;
+            }
 
             // Skip security buys/sells, cancellations, dividend reinvestments, and core SPAXX sweeps.
-            if (txType === "buy" || txType === "sell" || txType === "cancel") continue;
-            if (txSub === "reinvestment" || txSub === "buy" || txSub === "sell") continue;
-            if (isCoreSweepDescription(rawName)) continue;
+            if (txType === "buy" || txType === "sell" || txType === "cancel") {
+              recordInvSkip(`type:${txType}`);
+              continue;
+            }
+            if (txSub === "reinvestment" || txSub === "buy" || txSub === "sell") {
+              recordInvSkip(`sub:${txSub}`);
+              continue;
+            }
+            if (isCoreSweepDescription(rawName)) {
+              recordInvSkip("core_sweep");
+              continue;
+            }
 
             // Surface real cash/checking/bill-pay/transfer/fee/other activity from CMA & taxable brokerage accounts.
-            if (txType !== "cash" && txType !== "transfer" && txType !== "fee" && txType !== "other") continue;
+            if (txType !== "cash" && txType !== "transfer" && txType !== "fee" && txType !== "other") {
+              recordInvSkip(`unhandled:${txType || "none"}`);
+              continue;
+            }
 
             // Normalize sign to Plaid Transactions convention: positive = outflow/expense, negative = inflow/income.
             let normalizedAmount = invTx.amount;
@@ -446,7 +595,7 @@ async function syncSinglePlaidItem(
       );
     }
 
-    for (const tx of [...txSync.added, ...txSync.modified]) {
+    for (const tx of standardTxById.values()) {
       statements.push(
         env.DB.prepare(
           `INSERT INTO plaid_transactions (
@@ -493,23 +642,85 @@ async function syncSinglePlaidItem(
       );
     }
 
-    if (needsInvestmentsConsent) {
+    const totalTxAfterSync = existingTxCount + standardTxById.size + invTxAddedCount;
+
+    if (needsInvestmentsConsent || needsTransactionsConsent) {
+      const missingAccess =
+        needsInvestmentsConsent && needsTransactionsConsent
+          ? "Transactions & Investments"
+          : needsTransactionsConsent
+            ? "Transactions"
+            : "Investments & CMA activity";
       statements.push(
         env.DB.prepare(
           "UPDATE plaid_items SET cursor = ?, status = 'login_required', error_message = ?, last_synced_at = ? WHERE item_id = ?"
         ).bind(
-          txSync.nextCursor,
-          "Tap Reconnect to grant Investments & CMA activity access (0 new slots).",
+          nextCursorToSave,
+          `Tap Reconnect to grant ${missingAccess} access (0 new slots).`,
           nowIso,
           item.item_id
         )
+      );
+    } else if (hasDepositoryOrCredit && totalTxAfterSync === 0) {
+      let itemProductsSummary = "n/a";
+      if (plaid.getItem) {
+        try {
+          const itemResp = await plaid.getItem(accessToken);
+          const d = itemResp.item;
+          const parts: string[] = [];
+          if (d.products?.length) parts.push(`p:${d.products.join("+")}`);
+          if (d.billed_products?.length) parts.push(`b:${d.billed_products.join("+")}`);
+          if (d.consented_products?.length) parts.push(`c:${d.consented_products.join("+")}`);
+          if (d.available_products?.length) parts.push(`a:${d.available_products.join("+")}`);
+          if (d.error?.error_code) parts.push(`err:${d.error.error_code}`);
+          itemProductsSummary = parts.length > 0 ? parts.join("|") : "empty";
+        } catch (err) {
+          itemProductsSummary =
+            err instanceof PlaidClientError ? `err:${err.errorCode ?? err.status}` : "err";
+        }
+      }
+
+      const skippedEntries = Object.entries(invNonRetSkipped)
+        .map(([k, v]) => `${k}:${v}`)
+        .join(",");
+      const invSummary = `${invTxStatus}(raw=${invTxRawCount},cma=${invNonRetRaw}${
+        skippedEntries ? `,skip=${skippedEntries}` : ""
+      })`;
+
+      console.log(
+        JSON.stringify({
+          event: "plaid_zero_tx_diag",
+          trigger,
+          institutionId: item.institution_id,
+          txSyncStatus,
+          txGetStatus,
+          txRefreshStatus,
+          invSummary,
+          itemProductsSummary,
+          hadCursor: Boolean(item.cursor),
+          hasCursorAfter: Boolean(nextCursorToSave),
+        })
+      );
+
+      const isNotReady =
+        txSyncStatus === "NOT_READY" ||
+        txSyncStatus === "PRODUCT_NOT_READY" ||
+        txGetStatus === "PRODUCT_NOT_READY";
+      const diagnosticMessage = isNotReady
+        ? `Plaid is still loading ${item.institution_name} transactions (${txSyncStatus}; refresh=${txRefreshStatus}) — tap Sync again in a minute.`
+        : `0 transactions from Plaid [sync=${txSyncStatus}, get=${txGetStatus}, refresh=${txRefreshStatus}, inv=${invSummary}, item=${itemProductsSummary}]`;
+
+      statements.push(
+        env.DB.prepare(
+          "UPDATE plaid_items SET cursor = ?, status = 'active', error_message = ?, last_synced_at = ? WHERE item_id = ?"
+        ).bind(nextCursorToSave, diagnosticMessage, nowIso, item.item_id)
       );
     } else if (invTxStatus === "product_not_ready") {
       statements.push(
         env.DB.prepare(
           "UPDATE plaid_items SET cursor = ?, status = 'active', error_message = ?, last_synced_at = ? WHERE item_id = ?"
         ).bind(
-          txSync.nextCursor,
+          nextCursorToSave,
           "Plaid is still loading 90-day investment/CMA activity in the background — tap Sync again in a minute.",
           nowIso,
           item.item_id
@@ -519,7 +730,7 @@ async function syncSinglePlaidItem(
       statements.push(
         env.DB.prepare(
           "UPDATE plaid_items SET cursor = ?, status = 'active', error_message = NULL, last_synced_at = ? WHERE item_id = ?"
-        ).bind(txSync.nextCursor, nowIso, item.item_id)
+        ).bind(nextCursorToSave, nowIso, item.item_id)
       );
     }
 
@@ -528,11 +739,15 @@ async function syncSinglePlaidItem(
       await env.DB.batch(statements.slice(i, i + 40));
     }
 
+    const totalAdded = standardTxById.size - txSync.modified.length + invTxAddedCount;
     return {
-      added: txSync.added.length + invTxAddedCount,
+      added: Math.max(0, totalAdded),
       modified: txSync.modified.length,
       removed: txSync.removedIds.length,
       holdingsCount,
+      txSyncStatus,
+      txGetStatus,
+      txRefreshStatus,
       invTxStatus,
       invTxRawCount,
     };
@@ -809,7 +1024,7 @@ export function createWorkerHandler(plaidFactory: (env: Env) => PlaidClient = cr
               ) {
                 const plaid = plaidFactory(env);
                 ctx.waitUntil(
-                  syncSinglePlaidItem(item, env, plaid).catch(() => {
+                  syncSinglePlaidItem(item, env, plaid, { trigger: "webhook" }).catch(() => {
                     /* error already persisted on plaid_items row */
                   })
                 );
@@ -937,14 +1152,50 @@ export function createWorkerHandler(plaidFactory: (env: Env) => PlaidClient = cr
             mode = "update";
             resolvedItemId = existingItem.item_id;
 
-            // If this Item holds investment/CMA accounts (e.g. Fidelity), include investments consent in Update Mode (0 new slots).
-            const invAcctCount = await env.DB.prepare(
-              "SELECT COUNT(*) as cnt FROM plaid_accounts WHERE item_id = ? AND lower(type) = 'investment'"
+            // Inspect accounts & existing Plaid consent so Update Mode requests any missing
+            // Investments or Transactions consent with 0 new Trial slots.
+            const acctTypesRes = await env.DB.prepare(
+              "SELECT DISTINCT lower(type) as acct_type FROM plaid_accounts WHERE item_id = ?"
             )
               .bind(existingItem.item_id)
-              .first<{ cnt: number }>();
-            if (Number(invAcctCount?.cnt ?? 0) > 0) {
-              additionalConsentedProducts = ["investments"];
+              .all<{ acct_type: string }>();
+            const acctTypes = new Set((acctTypesRes.results ?? []).map((r) => r.acct_type));
+            const hasInv = acctTypes.has("investment");
+            const hasDepOrCred = acctTypes.has("depository") || acctTypes.has("credit");
+
+            const wantedProducts: string[] = [];
+            let checkedItemConsent = false;
+            if (plaid.getItem) {
+              try {
+                const itemInfo = await plaid.getItem(accessToken);
+                const d = itemInfo.item;
+                const alreadyConsented = new Set([
+                  ...(d.consented_products ?? []),
+                  ...(d.products ?? []),
+                  ...(d.billed_products ?? []),
+                ]);
+                checkedItemConsent = true;
+                if (hasInv && !alreadyConsented.has("investments")) {
+                  wantedProducts.push("investments");
+                }
+                if (hasDepOrCred && !alreadyConsented.has("transactions")) {
+                  wantedProducts.push("transactions");
+                }
+              } catch {
+                // Fall back to DB heuristics below if /item/get fails
+              }
+            }
+            if (!checkedItemConsent) {
+              if (hasInv) wantedProducts.push("investments");
+              if (
+                hasDepOrCred &&
+                (existingItem.error_message ?? "").toLowerCase().includes("transactions")
+              ) {
+                wantedProducts.push("transactions");
+              }
+            }
+            if (wantedProducts.length > 0) {
+              additionalConsentedProducts = wantedProducts;
             }
           } else {
             // Check free Trial Item cap before launching Plaid Link for a brand-new institution!
@@ -1095,7 +1346,7 @@ export function createWorkerHandler(plaidFactory: (env: Env) => PlaidClient = cr
             )
             .run();
 
-          const syncStats = await syncSinglePlaidItem(newItem, env, plaid);
+          const syncStats = await syncSinglePlaidItem(newItem, env, plaid, { trigger: "exchange" });
           const feed = await buildPlaidFeedPayload(household.id, env);
 
           return json({
@@ -1125,6 +1376,9 @@ export function createWorkerHandler(plaidFactory: (env: Env) => PlaidClient = cr
             modified: number;
             removed: number;
             holdingsCount: number;
+            txSyncStatus: string;
+            txGetStatus: string;
+            txRefreshStatus: string;
             invTxStatus: string;
             invTxRawCount: number;
           }> = [];
@@ -1132,7 +1386,7 @@ export function createWorkerHandler(plaidFactory: (env: Env) => PlaidClient = cr
 
           for (const item of itemsRes.results ?? []) {
             try {
-              const stats = await syncSinglePlaidItem(item, env, plaid);
+              const stats = await syncSinglePlaidItem(item, env, plaid, { trigger: "manual" });
               syncedItems.push({ itemId: item.item_id, ...stats });
             } catch (err) {
               errors.push({
@@ -1164,7 +1418,7 @@ export function createWorkerHandler(plaidFactory: (env: Env) => PlaidClient = cr
       ).all<PlaidItemRow>();
 
       const jobs = (items.results ?? []).map((item) =>
-        syncSinglePlaidItem(item, env, plaid).catch(() => {
+        syncSinglePlaidItem(item, env, plaid, { trigger: "cron" }).catch(() => {
           /* individual item failures are recorded on the plaid_items row */
         })
       );

@@ -36,6 +36,18 @@ export interface PlaidSyncResponseAPI {
   removed: Array<{ transaction_id: string }>;
   next_cursor: string;
   has_more: boolean;
+  transactions_update_status?: string;
+}
+
+export interface PlaidItemDetailsAPI {
+  item_id: string;
+  institution_id: string | null;
+  products?: string[];
+  billed_products?: string[];
+  available_products?: string[];
+  consented_products?: string[];
+  update_type?: string | null;
+  error?: PlaidAPIErrorBody | null;
 }
 
 export interface PlaidSecurityAPI {
@@ -106,6 +118,8 @@ export interface PlaidClient {
 
   exchangePublicToken(publicToken: string): Promise<{ access_token: string; item_id: string }>;
 
+  getItem?(accessToken: string): Promise<{ item: PlaidItemDetailsAPI }>;
+
   getAccounts(accessToken: string): Promise<{
     accounts: PlaidAccountAPI[];
     item: { item_id: string; institution_id: string | null };
@@ -119,7 +133,20 @@ export interface PlaidClient {
     modified: PlaidTransactionAPI[];
     removedIds: string[];
     nextCursor: string;
+    transactionsUpdateStatus?: string | null;
   }>;
+
+  getTransactions?(
+    accessToken: string,
+    startDate: string,
+    endDate: string
+  ): Promise<{
+    accounts: PlaidAccountAPI[];
+    transactions: PlaidTransactionAPI[];
+    totalTransactions: number;
+  }>;
+
+  refreshTransactions?(accessToken: string): Promise<void>;
 
   getInvestmentsHoldings?(accessToken: string): Promise<{
     accounts: PlaidAccountAPI[];
@@ -218,6 +245,10 @@ export function createPlaidClient(env: Env, fetchImpl: typeof fetch = fetch): Pl
       });
     },
 
+    async getItem(accessToken) {
+      return post<{ item: PlaidItemDetailsAPI }>("/item/get", { access_token: accessToken });
+    },
+
     async getAccounts(accessToken) {
       return post<{
         accounts: PlaidAccountAPI[];
@@ -226,33 +257,97 @@ export function createPlaidClient(env: Env, fetchImpl: typeof fetch = fetch): Pl
     },
 
     async syncTransactions(accessToken, initialCursor) {
-      let cursor = initialCursor ?? undefined;
-      const added: PlaidTransactionAPI[] = [];
-      const modified: PlaidTransactionAPI[] = [];
-      const removedIds: string[] = [];
+      // Per Plaid docs, if TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION occurs mid-loop,
+      // restart the entire pagination pass from initialCursor.
+      for (let attempt = 0; attempt < 3; attempt++) {
+        let cursor = initialCursor && initialCursor.length > 0 ? initialCursor : undefined;
+        const added: PlaidTransactionAPI[] = [];
+        const modified: PlaidTransactionAPI[] = [];
+        const removedIds: string[] = [];
+        let transactionsUpdateStatus: string | null = null;
 
-      // Guard against infinite loops; 25 pages covers 12,500+ transactions per sync.
-      for (let page = 0; page < 25; page++) {
-        const res = await post<PlaidSyncResponseAPI>("/transactions/sync", {
-          access_token: accessToken,
-          ...(cursor ? { cursor } : {}),
-          count: 500,
-        });
-        added.push(...(res.added ?? []));
-        modified.push(...(res.modified ?? []));
-        for (const r of res.removed ?? []) {
-          if (r.transaction_id) removedIds.push(r.transaction_id);
+        try {
+          // Guard against infinite loops; 25 pages covers 12,500+ transactions per sync.
+          for (let page = 0; page < 25; page++) {
+            const res = await post<PlaidSyncResponseAPI>("/transactions/sync", {
+              access_token: accessToken,
+              ...(cursor ? { cursor } : {}),
+              count: 500,
+            });
+            added.push(...(res.added ?? []));
+            modified.push(...(res.modified ?? []));
+            for (const r of res.removed ?? []) {
+              if (r.transaction_id) removedIds.push(r.transaction_id);
+            }
+            if (res.transactions_update_status) {
+              transactionsUpdateStatus = res.transactions_update_status;
+            }
+            cursor = res.next_cursor;
+            if (!res.has_more) break;
+          }
+
+          return {
+            added,
+            modified,
+            removedIds,
+            nextCursor: cursor ?? "",
+            transactionsUpdateStatus,
+          };
+        } catch (err) {
+          if (
+            err instanceof PlaidClientError &&
+            err.errorCode === "TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION" &&
+            attempt < 2
+          ) {
+            continue;
+          }
+          throw err;
         }
-        cursor = res.next_cursor;
-        if (!res.has_more) break;
       }
 
       return {
-        added,
-        modified,
-        removedIds,
-        nextCursor: cursor ?? "",
+        added: [],
+        modified: [],
+        removedIds: [],
+        nextCursor: initialCursor ?? "",
+        transactionsUpdateStatus: null,
       };
+    },
+
+    async getTransactions(accessToken, startDate, endDate) {
+      const allTx: PlaidTransactionAPI[] = [];
+      let accounts: PlaidAccountAPI[] = [];
+      let totalTransactions = 0;
+      let offset = 0;
+
+      for (let page = 0; page < 10; page++) {
+        const res = await post<{
+          accounts?: PlaidAccountAPI[];
+          transactions?: PlaidTransactionAPI[];
+          total_transactions?: number;
+        }>("/transactions/get", {
+          access_token: accessToken,
+          start_date: startDate,
+          end_date: endDate,
+          options: { count: 500, offset },
+        });
+        if (page === 0) accounts = res.accounts ?? [];
+        const batch = res.transactions ?? [];
+        allTx.push(...batch);
+        offset += batch.length;
+        totalTransactions = res.total_transactions ?? offset;
+        if (batch.length === 0 || offset >= totalTransactions) break;
+      }
+
+      return {
+        accounts,
+        transactions: allTx,
+        totalTransactions,
+      };
+    },
+
+    async refreshTransactions(accessToken) {
+      await post("/transactions/refresh", { access_token: accessToken });
     },
 
     async getInvestmentsHoldings(accessToken) {
