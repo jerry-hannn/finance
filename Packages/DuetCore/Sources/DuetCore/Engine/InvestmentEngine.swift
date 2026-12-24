@@ -34,6 +34,7 @@ public enum InvestmentEngine {
 
         var weightedHoldings: [(InvestmentHolding, Decimal)] = []
         var totalValue: Decimal = 0
+        var trackedValueForReturn: Decimal = 0
         var totalCost: Decimal = 0
         var classTotals: [AssetClass: Decimal] = [:]
 
@@ -50,14 +51,17 @@ public enum InvestmentEngine {
             guard weight > 0 else { continue }
 
             let val = CurrencyFormatter.roundCents(holding.marketValue * weight)
-            let cost = CurrencyFormatter.roundCents(holding.totalCost * weight)
             totalValue += val
-            totalCost += cost
+            if holding.hasCostBasis {
+                let cost = CurrencyFormatter.roundCents(holding.totalCost * weight)
+                trackedValueForReturn += val
+                totalCost += cost
+            }
             classTotals[holding.assetClass, default: 0] += val
             weightedHoldings.append((holding, val))
         }
 
-        let gain = CurrencyFormatter.roundCents(totalValue - totalCost)
+        let gain = CurrencyFormatter.roundCents(trackedValueForReturn - totalCost)
         let returnPct: Double
         if totalCost > 0 {
             returnPct = (NSDecimalNumber(decimal: gain).doubleValue / NSDecimalNumber(decimal: totalCost).doubleValue) * 100.0

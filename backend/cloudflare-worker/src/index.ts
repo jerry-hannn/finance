@@ -144,7 +144,14 @@ async function syncSinglePlaidItem(
   item: PlaidItemRow,
   env: Env,
   plaid: PlaidClient
-): Promise<{ added: number; modified: number; removed: number; holdingsCount: number }> {
+): Promise<{
+  added: number;
+  modified: number;
+  removed: number;
+  holdingsCount: number;
+  invTxStatus: string;
+  invTxRawCount: number;
+}> {
   const encKey = getEncryptionKey(env);
   const accessToken = await decryptSecret(item.access_token_enc, encKey);
   const nowIso = new Date().toISOString();
@@ -177,6 +184,8 @@ async function syncSinglePlaidItem(
     const statements: D1PreparedStatement[] = [];
     let holdingsCount = 0;
     let invTxAddedCount = 0;
+    let invTxRawCount = 0;
+    let invTxStatus = "skipped";
     let needsInvestmentsConsent = false;
 
     const hasInvestmentAccounts = accountsResp.accounts.some(
@@ -283,6 +292,8 @@ async function syncSinglePlaidItem(
             isoDateDaysAgo(90),
             isoDateDaysAgo(0)
           );
+          invTxStatus = "ok";
+          invTxRawCount = invTxResp.investmentTransactions.length;
           for (const acct of invTxResp.accounts) {
             if (!accountMap.has(acct.account_id)) {
               accountMap.set(acct.account_id, acct);
@@ -305,8 +316,8 @@ async function syncSinglePlaidItem(
             if (txSub === "reinvestment" || txSub === "buy" || txSub === "sell") continue;
             if (isCoreSweepDescription(rawName)) continue;
 
-            // Only surface real cash/checking/bill-pay/transfer/fee activity from CMA & taxable brokerage accounts.
-            if (txType !== "cash" && txType !== "transfer" && txType !== "fee") continue;
+            // Surface real cash/checking/bill-pay/transfer/fee/other activity from CMA & taxable brokerage accounts.
+            if (txType !== "cash" && txType !== "transfer" && txType !== "fee" && txType !== "other") continue;
 
             // Normalize sign to Plaid Transactions convention: positive = outflow/expense, negative = inflow/income.
             let normalizedAmount = invTx.amount;
@@ -380,13 +391,16 @@ async function syncSinglePlaidItem(
             (err.errorCode === "ADDITIONAL_CONSENT_REQUIRED" || err.errorCode === "PRODUCT_NOT_ENABLED")
           ) {
             needsInvestmentsConsent = true;
+            invTxStatus = "needs_consent";
+          } else if (err instanceof PlaidClientError && err.errorCode === "PRODUCT_NOT_READY") {
+            invTxStatus = "product_not_ready";
           } else if (
-            !(
-              err instanceof PlaidClientError &&
-              err.errorCode &&
-              ["PRODUCT_NOT_READY", "PRODUCTS_NOT_SUPPORTED", "NO_INVESTMENT_ACCOUNTS"].includes(err.errorCode)
-            )
+            err instanceof PlaidClientError &&
+            err.errorCode &&
+            ["PRODUCTS_NOT_SUPPORTED", "NO_INVESTMENT_ACCOUNTS"].includes(err.errorCode)
           ) {
+            invTxStatus = err.errorCode.toLowerCase();
+          } else {
             throw err;
           }
         }
@@ -490,6 +504,17 @@ async function syncSinglePlaidItem(
           item.item_id
         )
       );
+    } else if (invTxStatus === "product_not_ready") {
+      statements.push(
+        env.DB.prepare(
+          "UPDATE plaid_items SET cursor = ?, status = 'active', error_message = ?, last_synced_at = ? WHERE item_id = ?"
+        ).bind(
+          txSync.nextCursor,
+          "Plaid is still loading 90-day investment/CMA activity in the background — tap Sync again in a minute.",
+          nowIso,
+          item.item_id
+        )
+      );
     } else {
       statements.push(
         env.DB.prepare(
@@ -508,6 +533,8 @@ async function syncSinglePlaidItem(
       modified: txSync.modified.length,
       removed: txSync.removedIds.length,
       holdingsCount,
+      invTxStatus,
+      invTxRawCount,
     };
   } catch (err) {
     const isLoginRequired =
@@ -1092,7 +1119,15 @@ export function createWorkerHandler(plaidFactory: (env: Env) => PlaidClient = cr
                 .all<PlaidItemRow>();
 
           const plaid = plaidFactory(env);
-          const syncedItems: Array<{ itemId: string; added: number; modified: number; removed: number }> = [];
+          const syncedItems: Array<{
+            itemId: string;
+            added: number;
+            modified: number;
+            removed: number;
+            holdingsCount: number;
+            invTxStatus: string;
+            invTxRawCount: number;
+          }> = [];
           const errors: Array<{ itemId: string; institutionName: string; message: string }> = [];
 
           for (const item of itemsRes.results ?? []) {

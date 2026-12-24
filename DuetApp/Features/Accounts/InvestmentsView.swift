@@ -127,10 +127,20 @@ struct InvestmentsView: View {
                                         .font(.subheadline.weight(.semibold))
                                         .monospacedDigit()
                                         .foregroundStyle(DuetTheme.textPrimary)
-                                    Text(CurrencyFormatter.formatPercent(holding.unrealizedReturnPercent, showSign: true))
-                                        .font(.caption2.weight(.medium))
-                                        .monospacedDigit()
-                                        .foregroundStyle(isUp ? DuetTheme.mint : DuetTheme.coral)
+                                    if holding.assetClass == .cash {
+                                        Text("Cash")
+                                            .font(.caption2.weight(.medium))
+                                            .foregroundStyle(DuetTheme.textMuted)
+                                    } else if !holding.hasCostBasis {
+                                        Text("Basis N/A")
+                                            .font(.caption2.weight(.medium))
+                                            .foregroundStyle(DuetTheme.textMuted)
+                                    } else {
+                                        Text(CurrencyFormatter.formatPercent(holding.unrealizedReturnPercent, showSign: true))
+                                            .font(.caption2.weight(.medium))
+                                            .monospacedDigit()
+                                            .foregroundStyle(isUp ? DuetTheme.mint : DuetTheme.coral)
+                                    }
                                 }
                             }
                             .padding(.vertical, 3)
@@ -186,7 +196,7 @@ struct EditHoldingSheet: View {
     init(holding: InvestmentHolding) {
         self.holding = holding
         _sharesText = State(initialValue: "\(holding.shares)")
-        _costText = State(initialValue: "\(holding.averageCostBasis)")
+        _costText = State(initialValue: holding.hasCostBasis ? "\(holding.averageCostBasis)" : "")
         _priceText = State(initialValue: "\(holding.currentPrice)")
     }
 
@@ -214,16 +224,31 @@ struct EditHoldingSheet: View {
                         Divider().overlay(DuetTheme.separator)
 
                         DuetCurrencyField(label: "Shares / Quantity", prefix: "", placeholder: "0", text: $sharesText)
-                        DuetCurrencyField(label: "Average Cost Basis", placeholder: "0.00", text: $costText)
+                        DuetCurrencyField(
+                            label: "Average Cost Basis (Per Share)",
+                            placeholder: holding.hasCostBasis ? "0.00" : "Not reported by bank — enter to track P/L",
+                            text: $costText,
+                            helper: holding.hasCostBasis ? nil : "Workplace 401(k) plans often omit cost basis via Plaid. Enter your average cost per share once and Duet will preserve it across future syncs."
+                        )
                         DuetCurrencyField(label: "Current Market Price", placeholder: "0.00", text: $priceText)
                     }
                     .duetCard()
 
                     Button {
                         var updated = holding
-                        if let s = Decimal(string: sharesText) { updated.shares = max(0, s) }
-                        if let c = Decimal(string: costText) { updated.averageCostBasis = max(0, c) }
-                        if let p = Decimal(string: priceText) { updated.currentPrice = max(0, p) }
+                        if let s = Decimal(string: sharesText.replacingOccurrences(of: ",", with: "")) {
+                            updated.shares = max(0, s)
+                        }
+                        let trimmedCost = costText.replacingOccurrences(of: ",", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+                        if !trimmedCost.isEmpty, let c = Decimal(string: trimmedCost), c > 0 {
+                            updated.averageCostBasis = c
+                            updated.hasCostBasis = true
+                        } else if trimmedCost.isEmpty {
+                            updated.hasCostBasis = false
+                        }
+                        if let p = Decimal(string: priceText.replacingOccurrences(of: ",", with: "")) {
+                            updated.currentPrice = max(0, p)
+                        }
                         updated.lastUpdated = Date()
                         model.updateHolding(updated)
                         DuetHaptics.success()

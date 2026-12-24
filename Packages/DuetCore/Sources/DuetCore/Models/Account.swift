@@ -131,6 +131,8 @@ public struct InvestmentHolding: Codable, Hashable, Identifiable, Sendable {
     public var lastUpdated: Date
     /// Stable external holding key (e.g. Plaid `accountId:securityId`) for idempotent sync; nil for manual holdings.
     public var externalId: String?
+    /// False when a brokerage (typically workplace 401k plans) does not report cost basis via Plaid.
+    public var hasCostBasis: Bool
 
     public init(
         id: UUID = UUID(),
@@ -142,7 +144,8 @@ public struct InvestmentHolding: Codable, Hashable, Identifiable, Sendable {
         averageCostBasis: Decimal,
         currentPrice: Decimal,
         lastUpdated: Date = Date(),
-        externalId: String? = nil
+        externalId: String? = nil,
+        hasCostBasis: Bool = true
     ) {
         self.id = id
         self.accountId = accountId
@@ -154,10 +157,11 @@ public struct InvestmentHolding: Codable, Hashable, Identifiable, Sendable {
         self.currentPrice = max(0, currentPrice)
         self.lastUpdated = lastUpdated
         self.externalId = externalId
+        self.hasCostBasis = hasCostBasis
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, accountId, symbol, name, assetClass, shares, averageCostBasis, currentPrice, lastUpdated, externalId
+        case id, accountId, symbol, name, assetClass, shares, averageCostBasis, currentPrice, lastUpdated, externalId, hasCostBasis
     }
 
     public init(from decoder: Decoder) throws {
@@ -172,6 +176,7 @@ public struct InvestmentHolding: Codable, Hashable, Identifiable, Sendable {
         self.currentPrice = try c.decode(Decimal.self, forKey: .currentPrice)
         self.lastUpdated = try c.decode(Date.self, forKey: .lastUpdated)
         self.externalId = try c.decodeIfPresent(String.self, forKey: .externalId)
+        self.hasCostBasis = try c.decodeIfPresent(Bool.self, forKey: .hasCostBasis) ?? true
     }
 
     public var marketValue: Decimal {
@@ -179,15 +184,15 @@ public struct InvestmentHolding: Codable, Hashable, Identifiable, Sendable {
     }
 
     public var totalCost: Decimal {
-        shares * averageCostBasis
+        hasCostBasis ? shares * averageCostBasis : 0
     }
 
     public var unrealizedGain: Decimal {
-        marketValue - totalCost
+        hasCostBasis ? marketValue - totalCost : 0
     }
 
     public var unrealizedReturnPercent: Double {
-        guard totalCost > 0 else { return 0 }
+        guard hasCostBasis, totalCost > 0 else { return 0 }
         let gain = NSDecimalNumber(decimal: unrealizedGain).doubleValue
         let cost = NSDecimalNumber(decimal: totalCost).doubleValue
         return (gain / cost) * 100.0

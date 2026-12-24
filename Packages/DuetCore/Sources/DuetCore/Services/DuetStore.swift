@@ -903,12 +903,12 @@ public final class DuetStore {
                 }
 
                 // Plaid's costBasis is TOTAL cost basis across all shares; convert to per-share averageCostBasis.
-                let avgCostBasis: Decimal
-                if let totalCB = incoming.costBasis, totalCB > 0, shares > 0 {
-                    avgCostBasis = Decimal(totalCB) / shares
-                } else {
-                    avgCostBasis = currentPrice
-                }
+                // Workplace 401(k) plans (e.g. VIIIX, JLGMX) often omit cost_basis (nil) — mark hasCostBasis = false
+                // unless the user manually entered a cost basis on that position.
+                let incomingHasCostBasis = (incoming.costBasis ?? 0) > 0 && shares > 0
+                let incomingAvgCostBasis: Decimal = incomingHasCostBasis
+                    ? Decimal(incoming.costBasis!) / shares
+                    : currentPrice
 
                 activeHoldingKeysByLocalAccount[localAccountId, default: []].insert(incoming.holdingKey)
 
@@ -918,7 +918,12 @@ public final class DuetStore {
                     data.holdings[existingIdx].name = incoming.name
                     data.holdings[existingIdx].assetClass = mappedClass
                     data.holdings[existingIdx].shares = shares
-                    data.holdings[existingIdx].averageCostBasis = avgCostBasis
+                    if incomingHasCostBasis {
+                        data.holdings[existingIdx].averageCostBasis = incomingAvgCostBasis
+                        data.holdings[existingIdx].hasCostBasis = true
+                    } else if !data.holdings[existingIdx].hasCostBasis {
+                        data.holdings[existingIdx].averageCostBasis = currentPrice
+                    }
                     data.holdings[existingIdx].currentPrice = currentPrice
                     data.holdings[existingIdx].lastUpdated = now
                 } else {
@@ -928,10 +933,11 @@ public final class DuetStore {
                         name: incoming.name,
                         assetClass: mappedClass,
                         shares: shares,
-                        averageCostBasis: avgCostBasis,
+                        averageCostBasis: incomingAvgCostBasis,
                         currentPrice: currentPrice,
                         lastUpdated: now,
-                        externalId: incoming.holdingKey
+                        externalId: incoming.holdingKey,
+                        hasCostBasis: incomingHasCostBasis
                     )
                     data.holdings.append(holding)
                 }

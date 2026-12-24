@@ -547,4 +547,98 @@ final class PhaseTwoPlaidTests: XCTestCase {
         let merged = WorkspaceMerger.merge(local: store.data, remote: store2.data)
         XCTAssertEqual(merged.holdings.count, 2)
     }
+
+    func testMissingCostBasisDoesNotDilutePortfolioReturnAndPreservesManualEntry() {
+        let store = DuetStore(data: DuetWorkspaceData(profile: CoupleProfile()))
+        let feed = PlaidFeedPayload(
+            accounts: [
+                PlaidSyncedAccount(
+                    accountId: "fid_roth",
+                    itemId: "item_fid",
+                    partnerRole: .partnerA,
+                    institutionName: "Fidelity",
+                    name: "Roth IRA",
+                    officialName: nil,
+                    mask: "2222",
+                    type: "investment",
+                    subtype: "roth",
+                    currentBalance: 1200,
+                    availableBalance: nil,
+                    creditLimit: nil,
+                    isoCurrencyCode: "USD",
+                    updatedAt: "2026-12-23T18:00:00Z"
+                ),
+                PlaidSyncedAccount(
+                    accountId: "fid_401k",
+                    itemId: "item_fid",
+                    partnerRole: .partnerA,
+                    institutionName: "Fidelity",
+                    name: "Workplace 401(k)",
+                    officialName: nil,
+                    mask: "3333",
+                    type: "investment",
+                    subtype: "401k",
+                    currentBalance: 10000,
+                    availableBalance: nil,
+                    creditLimit: nil,
+                    isoCurrencyCode: "USD",
+                    updatedAt: "2026-12-23T18:00:00Z"
+                )
+            ],
+            holdings: [
+                PlaidSyncedHolding(
+                    holdingKey: "fid_roth:jepi",
+                    itemId: "item_fid",
+                    accountId: "fid_roth",
+                    partnerRole: .partnerA,
+                    securityId: "jepi",
+                    symbol: "JEPI",
+                    name: "JPMorgan Equity Premium Income ETF",
+                    securityType: "etf",
+                    quantity: 20,
+                    institutionPrice: 60,
+                    institutionValue: 1200,
+                    costBasis: 1000 // +$200 (+20%)
+                ),
+                PlaidSyncedHolding(
+                    holdingKey: "fid_401k:viiix",
+                    itemId: "item_fid",
+                    accountId: "fid_401k",
+                    partnerRole: .partnerA,
+                    securityId: "viiix",
+                    symbol: "VIIIX",
+                    name: "Vanguard Institutional Index",
+                    securityType: "mutual fund",
+                    quantity: 25,
+                    institutionPrice: 400,
+                    institutionValue: 10000,
+                    costBasis: nil // Workplace 401k omits cost basis!
+                )
+            ]
+        )
+
+        store.ingestPlaidFeed(feed)
+        let viiix = store.data.holdings.first(where: { $0.symbol == "VIIIX" })
+        let jepi = store.data.holdings.first(where: { $0.symbol == "JEPI" })
+        XCTAssertEqual(viiix?.hasCostBasis, false)
+        XCTAssertEqual(jepi?.hasCostBasis, true)
+
+        // Portfolio total value includes both ($11,200), while return % reflects JEPI's +20% (not diluted to +1.8%!)
+        let summary = InvestmentEngine.portfolioSummary(holdings: store.data.holdings, accounts: store.data.accounts, lens: .ours)
+        XCTAssertEqual(summary.totalValue, 11200)
+        XCTAssertEqual(summary.unrealizedGain, 200)
+        XCTAssertEqual(summary.unrealizedReturnPercent, 20.0, accuracy: 0.01)
+
+        // User manually enters average cost basis ($320/sh) on VIIIX -> preserved across future Plaid syncs when Plaid still sends costBasis: nil
+        if var edited = viiix {
+            edited.averageCostBasis = 320
+            edited.hasCostBasis = true
+            store.updateHolding(edited)
+        }
+        store.ingestPlaidFeed(feed)
+        let afterResync = store.data.holdings.first(where: { $0.symbol == "VIIIX" })
+        XCTAssertEqual(afterResync?.hasCostBasis, true)
+        XCTAssertEqual(afterResync?.averageCostBasis, 320)
+        XCTAssertEqual(afterResync?.unrealizedGain, 2000)
+    }
 }

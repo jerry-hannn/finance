@@ -185,7 +185,7 @@ public struct PlaidSyncedHolding: Codable, Equatable, Identifiable, Sendable {
     public var mappedAssetClass: AssetClass {
         let sym = symbol.uppercased()
         let combined = "\(securityType ?? "") \(securitySubtype ?? "") \(name)".lowercased()
-        let cashTickers: Set<String> = ["SPAXX", "FDRXX", "FCASH", "FZFXX", "SPRXX", "VMFXX", "SWVXX", "USD", "CASH"]
+        let cashTickers: Set<String> = ["SPAXX", "FDRXX", "FCASH", "FZFXX", "SPRXX", "VMFXX", "VFMXX", "SWVXX", "USD", "CASH"]
         if cashTickers.contains(sym)
             || combined.contains("money market")
             || combined.contains("cash")
