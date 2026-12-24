@@ -75,13 +75,25 @@ public struct PlaidSyncedAccount: Codable, Equatable, Identifiable, Sendable {
     public var mappedAccountType: AccountType {
         let t = type.lowercased()
         let sub = (subtype ?? "").lowercased()
+        let combinedName = "\(sub) \(name) \(officialName ?? "")".lowercased()
         switch t {
         case "credit":
             return .creditCard
         case "loan":
             return .loan
         case "investment":
-            if sub.contains("401") || sub.contains("ira") || sub.contains("roth") || sub.contains("pension") {
+            if combinedName.contains("cash management") || sub == "cash management" {
+                return .checking
+            }
+            if combinedName.contains("401")
+                || combinedName.contains("403")
+                || combinedName.contains("457")
+                || combinedName.contains("ira")
+                || combinedName.contains("roth")
+                || combinedName.contains("pension")
+                || combinedName.contains("retirement")
+                || combinedName.contains("workplace")
+                || combinedName.contains("thrift") {
                 return .retirement
             }
             return .investment
@@ -117,6 +129,102 @@ public struct PlaidSyncedTransaction: Codable, Equatable, Identifiable, Sendable
     public let categoryDetailed: String?
 }
 
+public struct PlaidSyncedHolding: Codable, Equatable, Identifiable, Sendable {
+    public var id: String { holdingKey }
+    public let holdingKey: String
+    public let itemId: String
+    public let accountId: String
+    public let partnerRole: PartnerRole
+    public let securityId: String
+    public let symbol: String
+    public let name: String
+    public let securityType: String?
+    public let securitySubtype: String?
+    public let quantity: Double
+    public let institutionPrice: Double
+    public let institutionValue: Double
+    /// Plaid reports total cost basis across all shares (not per-share).
+    public let costBasis: Double?
+    public let isoCurrencyCode: String
+    public let updatedAt: String
+
+    public init(
+        holdingKey: String,
+        itemId: String,
+        accountId: String,
+        partnerRole: PartnerRole,
+        securityId: String,
+        symbol: String,
+        name: String,
+        securityType: String? = nil,
+        securitySubtype: String? = nil,
+        quantity: Double,
+        institutionPrice: Double,
+        institutionValue: Double,
+        costBasis: Double? = nil,
+        isoCurrencyCode: String = "USD",
+        updatedAt: String = ""
+    ) {
+        self.holdingKey = holdingKey
+        self.itemId = itemId
+        self.accountId = accountId
+        self.partnerRole = partnerRole
+        self.securityId = securityId
+        self.symbol = symbol
+        self.name = name
+        self.securityType = securityType
+        self.securitySubtype = securitySubtype
+        self.quantity = quantity
+        self.institutionPrice = institutionPrice
+        self.institutionValue = institutionValue
+        self.costBasis = costBasis
+        self.isoCurrencyCode = isoCurrencyCode
+        self.updatedAt = updatedAt
+    }
+
+    public var mappedAssetClass: AssetClass {
+        let sym = symbol.uppercased()
+        let combined = "\(securityType ?? "") \(securitySubtype ?? "") \(name)".lowercased()
+        let cashTickers: Set<String> = ["SPAXX", "FDRXX", "FCASH", "FZFXX", "SPRXX", "VMFXX", "SWVXX", "USD", "CASH"]
+        if cashTickers.contains(sym)
+            || combined.contains("money market")
+            || combined.contains("cash")
+            || combined.contains("sweep")
+            || combined.contains("treasury bill") {
+            return .cash
+        }
+        if combined.contains("crypto") || sym == "BTC" || sym == "ETH" || sym == "IBIT" || sym == "FBTC" {
+            return .crypto
+        }
+        if combined.contains("real estate") || combined.contains("reit") || sym == "VNQ" || sym == "FSRNX" {
+            return .realEstate
+        }
+        if combined.contains("fixed income")
+            || combined.contains("bond")
+            || combined.contains("treasury")
+            || sym == "BND"
+            || sym == "AGG"
+            || sym == "FXNAX"
+            || sym == "FTBFX" {
+            return .bonds
+        }
+        if combined.contains("international")
+            || combined.contains("emerging")
+            || combined.contains("global ex")
+            || combined.contains("non-u.s.")
+            || sym == "VXUS"
+            || sym == "FSPSX"
+            || sym == "FTIHX"
+            || sym == "FZILX"
+            || sym == "IXUS"
+            || sym == "VEA"
+            || sym == "VWO" {
+            return .intlEquity
+        }
+        return .usEquity
+    }
+}
+
 public struct PlaidFeedPayload: Codable, Equatable, Sendable {
     public let items: [PlaidLinkedItemSummary]
     public let usedTrialSlots: Int
@@ -124,6 +232,7 @@ public struct PlaidFeedPayload: Codable, Equatable, Sendable {
     public let accounts: [PlaidSyncedAccount]
     public let transactions: [PlaidSyncedTransaction]
     public let removedTransactionIds: [String]
+    public let holdings: [PlaidSyncedHolding]
 
     public init(
         items: [PlaidLinkedItemSummary] = [],
@@ -131,7 +240,8 @@ public struct PlaidFeedPayload: Codable, Equatable, Sendable {
         maxTrialSlots: Int = 10,
         accounts: [PlaidSyncedAccount] = [],
         transactions: [PlaidSyncedTransaction] = [],
-        removedTransactionIds: [String] = []
+        removedTransactionIds: [String] = [],
+        holdings: [PlaidSyncedHolding] = []
     ) {
         self.items = items
         self.usedTrialSlots = usedTrialSlots
@@ -139,6 +249,22 @@ public struct PlaidFeedPayload: Codable, Equatable, Sendable {
         self.accounts = accounts
         self.transactions = transactions
         self.removedTransactionIds = removedTransactionIds
+        self.holdings = holdings
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case items, usedTrialSlots, maxTrialSlots, accounts, transactions, removedTransactionIds, holdings
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.items = try c.decodeIfPresent([PlaidLinkedItemSummary].self, forKey: .items) ?? []
+        self.usedTrialSlots = try c.decodeIfPresent(Int.self, forKey: .usedTrialSlots) ?? 0
+        self.maxTrialSlots = try c.decodeIfPresent(Int.self, forKey: .maxTrialSlots) ?? 10
+        self.accounts = try c.decodeIfPresent([PlaidSyncedAccount].self, forKey: .accounts) ?? []
+        self.transactions = try c.decodeIfPresent([PlaidSyncedTransaction].self, forKey: .transactions) ?? []
+        self.removedTransactionIds = try c.decodeIfPresent([String].self, forKey: .removedTransactionIds) ?? []
+        self.holdings = try c.decodeIfPresent([PlaidSyncedHolding].self, forKey: .holdings) ?? []
     }
 }
 

@@ -73,6 +73,25 @@ export interface PlaidTransactionRow {
   updated_at: string;
 }
 
+export interface PlaidHoldingRow {
+  holding_key: string;
+  item_id: string;
+  account_id: string;
+  household_id: string;
+  partner_role: PartnerRole;
+  security_id: string;
+  symbol: string;
+  name: string;
+  security_type: string | null;
+  security_subtype: string | null;
+  quantity: number;
+  institution_price: number;
+  institution_value: number;
+  cost_basis: number | null;
+  iso_currency_code: string;
+  updated_at: string;
+}
+
 export interface PlaidLinkSessionRow {
   session_id: string;
   household_id: string;

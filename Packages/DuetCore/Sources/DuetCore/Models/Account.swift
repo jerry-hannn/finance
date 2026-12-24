@@ -129,6 +129,8 @@ public struct InvestmentHolding: Codable, Hashable, Identifiable, Sendable {
     public var averageCostBasis: Decimal
     public var currentPrice: Decimal
     public var lastUpdated: Date
+    /// Stable external holding key (e.g. Plaid `accountId:securityId`) for idempotent sync; nil for manual holdings.
+    public var externalId: String?
 
     public init(
         id: UUID = UUID(),
@@ -139,7 +141,8 @@ public struct InvestmentHolding: Codable, Hashable, Identifiable, Sendable {
         shares: Decimal,
         averageCostBasis: Decimal,
         currentPrice: Decimal,
-        lastUpdated: Date = Date()
+        lastUpdated: Date = Date(),
+        externalId: String? = nil
     ) {
         self.id = id
         self.accountId = accountId
@@ -150,6 +153,25 @@ public struct InvestmentHolding: Codable, Hashable, Identifiable, Sendable {
         self.averageCostBasis = max(0, averageCostBasis)
         self.currentPrice = max(0, currentPrice)
         self.lastUpdated = lastUpdated
+        self.externalId = externalId
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, accountId, symbol, name, assetClass, shares, averageCostBasis, currentPrice, lastUpdated, externalId
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try c.decode(UUID.self, forKey: .id)
+        self.accountId = try c.decode(UUID.self, forKey: .accountId)
+        self.symbol = try c.decode(String.self, forKey: .symbol)
+        self.name = try c.decode(String.self, forKey: .name)
+        self.assetClass = try c.decode(AssetClass.self, forKey: .assetClass)
+        self.shares = try c.decode(Decimal.self, forKey: .shares)
+        self.averageCostBasis = try c.decode(Decimal.self, forKey: .averageCostBasis)
+        self.currentPrice = try c.decode(Decimal.self, forKey: .currentPrice)
+        self.lastUpdated = try c.decode(Date.self, forKey: .lastUpdated)
+        self.externalId = try c.decodeIfPresent(String.self, forKey: .externalId)
     }
 
     public var marketValue: Decimal {

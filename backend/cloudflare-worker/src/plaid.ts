@@ -38,6 +38,42 @@ export interface PlaidSyncResponseAPI {
   has_more: boolean;
 }
 
+export interface PlaidSecurityAPI {
+  security_id: string;
+  name: string | null;
+  ticker_symbol: string | null;
+  type: string | null;
+  subtype: string | null;
+  close_price: number | null;
+  is_cash_equivalent?: boolean | null;
+  iso_currency_code?: string | null;
+}
+
+export interface PlaidHoldingAPI {
+  account_id: string;
+  security_id: string;
+  institution_price: number;
+  institution_value: number;
+  cost_basis: number | null;
+  quantity: number;
+  iso_currency_code?: string | null;
+}
+
+export interface PlaidInvestmentTransactionAPI {
+  investment_transaction_id: string;
+  account_id: string;
+  security_id: string | null;
+  date: string;
+  name: string;
+  quantity: number;
+  amount: number;
+  price: number;
+  fees: number | null;
+  type: string; // "buy" | "sell" | "cash" | "fee" | "transfer" | "cancel"
+  subtype: string | null;
+  iso_currency_code?: string | null;
+}
+
 export interface PlaidAPIErrorBody {
   error_type?: string;
   error_code?: string;
@@ -65,6 +101,7 @@ export interface PlaidClient {
     redirectUri: string;
     webhookUrl: string;
     accessToken?: string;
+    additionalConsentedProducts?: string[];
   }): Promise<{ link_token: string; expiration: string }>;
 
   exchangePublicToken(publicToken: string): Promise<{ access_token: string; item_id: string }>;
@@ -82,6 +119,22 @@ export interface PlaidClient {
     modified: PlaidTransactionAPI[];
     removedIds: string[];
     nextCursor: string;
+  }>;
+
+  getInvestmentsHoldings?(accessToken: string): Promise<{
+    accounts: PlaidAccountAPI[];
+    holdings: PlaidHoldingAPI[];
+    securities: PlaidSecurityAPI[];
+  }>;
+
+  getInvestmentsTransactions?(
+    accessToken: string,
+    startDate: string,
+    endDate: string
+  ): Promise<{
+    accounts: PlaidAccountAPI[];
+    investmentTransactions: PlaidInvestmentTransactionAPI[];
+    securities: PlaidSecurityAPI[];
   }>;
 
   removeItem(accessToken: string): Promise<void>;
@@ -133,7 +186,7 @@ export function createPlaidClient(env: Env, fetchImpl: typeof fetch = fetch): Pl
   }
 
   return {
-    async createLinkToken({ clientUserId, redirectUri, webhookUrl, accessToken }) {
+    async createLinkToken({ clientUserId, redirectUri, webhookUrl, accessToken, additionalConsentedProducts }) {
       const requestBody: Record<string, unknown> = {
         client_name: "Duet",
         language: "en",
@@ -144,10 +197,15 @@ export function createPlaidClient(env: Env, fetchImpl: typeof fetch = fetch): Pl
       };
 
       if (accessToken) {
-        // Update Mode: re-authenticates an existing Item without consuming a new Plaid Trial slot.
+        // Update Mode: re-authenticates or adds consented products (e.g. Investments) on an existing Item with 0 new Trial slots.
         requestBody.access_token = accessToken;
+        if (additionalConsentedProducts && additionalConsentedProducts.length > 0) {
+          requestBody.additional_consented_products = additionalConsentedProducts;
+        }
       } else {
+        // Request Transactions for checking/credit cards + optional Investments for brokerages & Fidelity CMA/IRA/401k.
         requestBody.products = ["transactions"];
+        requestBody.optional_products = ["investments"];
         requestBody.transactions = { days_requested: 90 };
       }
 
@@ -194,6 +252,55 @@ export function createPlaidClient(env: Env, fetchImpl: typeof fetch = fetch): Pl
         modified,
         removedIds,
         nextCursor: cursor ?? "",
+      };
+    },
+
+    async getInvestmentsHoldings(accessToken) {
+      const res = await post<{
+        accounts?: PlaidAccountAPI[];
+        holdings?: PlaidHoldingAPI[];
+        securities?: PlaidSecurityAPI[];
+      }>("/investments/holdings/get", { access_token: accessToken });
+      return {
+        accounts: res.accounts ?? [],
+        holdings: res.holdings ?? [],
+        securities: res.securities ?? [],
+      };
+    },
+
+    async getInvestmentsTransactions(accessToken, startDate, endDate) {
+      const allTx: PlaidInvestmentTransactionAPI[] = [];
+      const securityMap = new Map<string, PlaidSecurityAPI>();
+      let accounts: PlaidAccountAPI[] = [];
+      let offset = 0;
+
+      for (let page = 0; page < 10; page++) {
+        const res = await post<{
+          accounts?: PlaidAccountAPI[];
+          investment_transactions?: PlaidInvestmentTransactionAPI[];
+          securities?: PlaidSecurityAPI[];
+          total_investment_transactions?: number;
+        }>("/investments/transactions/get", {
+          access_token: accessToken,
+          start_date: startDate,
+          end_date: endDate,
+          options: { count: 500, offset },
+        });
+        if (page === 0) accounts = res.accounts ?? [];
+        for (const sec of res.securities ?? []) {
+          securityMap.set(sec.security_id, sec);
+        }
+        const batch = res.investment_transactions ?? [];
+        allTx.push(...batch);
+        offset += batch.length;
+        const total = res.total_investment_transactions ?? offset;
+        if (batch.length === 0 || offset >= total) break;
+      }
+
+      return {
+        accounts,
+        investmentTransactions: allTx,
+        securities: Array.from(securityMap.values()),
       };
     },
 

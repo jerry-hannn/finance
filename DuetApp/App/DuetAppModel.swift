@@ -392,6 +392,7 @@ public final class DuetAppModel {
             var parts: [String] = []
             if report.addedCount > 0 { parts.append("+\(report.addedCount) new") }
             if report.updatedPendingCount > 0 { parts.append("\(report.updatedPendingCount) posted") }
+            if report.holdingsSyncedCount > 0 { parts.append("\(report.holdingsSyncedCount) holdings") }
             if report.ignoredNoiseCount > 0 { parts.append("\(report.ignoredNoiseCount) sweeps filtered") }
             if report.autoTransferCount > 0 { parts.append("\(report.autoTransferCount) card payments") }
             if !parts.isEmpty {

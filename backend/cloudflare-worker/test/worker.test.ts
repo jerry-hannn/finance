@@ -10,8 +10,10 @@ import type { Env } from "../src/types.ts";
 /** Minimal D1-compatible adapter backed by real SQLite executing migrations/0001_init.sql. */
 function createSqliteD1(): { db: D1Database; raw: DatabaseSync } {
   const raw = new DatabaseSync(":memory:");
-  const migrationSql = readFileSync(new URL("../migrations/0001_init.sql", import.meta.url), "utf-8");
-  raw.exec(migrationSql);
+  const migration1 = readFileSync(new URL("../migrations/0001_init.sql", import.meta.url), "utf-8");
+  const migration2 = readFileSync(new URL("../migrations/0002_investments.sql", import.meta.url), "utf-8");
+  raw.exec(migration1);
+  raw.exec(migration2);
 
   function makeStatement(sql: string, params: unknown[] = []): D1PreparedStatement {
     return {
@@ -390,4 +392,254 @@ test("End-to-end household pairing, optimistic workspace sync, Plaid Trial guard
   assert.equal(feed.transactions[0].pending, false);
   assert.ok(feed.removedTransactionIds.includes("tx_pending_1"));
   assert.equal(removedItemCalls, 0);
+});
+
+test("Fidelity sync caches Roth IRA/401k holdings, surfaces CMA cash activity without SPAXX noise, and adds investments consent in Update Mode", async () => {
+  const { db } = createSqliteD1();
+  const env: Env = {
+    DB: db,
+    PLAID_ENV: "production",
+    PLAID_CLIENT_ID: "client_test",
+    PLAID_SECRET: "secret_test",
+    TOKEN_ENCRYPTION_KEY: "unit-test-encryption-key-material-32bytes!",
+    PLAID_TRIAL_MAX_ITEMS: "10",
+  };
+
+  let lastAdditionalProducts: string[] | undefined;
+  let invTxCalls = 0;
+
+  const fidelityAccounts: PlaidAccountAPI[] = [
+    {
+      account_id: "fid_cma",
+      name: "Cash Management Account",
+      official_name: "Fidelity Cash Management Account",
+      mask: "1010",
+      type: "investment",
+      subtype: "cash management",
+      balances: { current: 9400, available: 9400, limit: null, iso_currency_code: "USD" },
+    },
+    {
+      account_id: "fid_roth",
+      name: "Roth IRA",
+      official_name: "Fidelity Roth IRA",
+      mask: "2020",
+      type: "investment",
+      subtype: "roth",
+      balances: { current: 25000, available: null, limit: null, iso_currency_code: "USD" },
+    },
+    {
+      account_id: "fid_401k",
+      name: "Workplace 401k",
+      official_name: "Company 401(k) Plan",
+      mask: "3030",
+      type: "investment",
+      subtype: "401k",
+      balances: { current: 42000, available: null, limit: null, iso_currency_code: "USD" },
+    },
+  ];
+
+  const mockPlaid: PlaidClient = {
+    async createLinkToken(params) {
+      lastAdditionalProducts = params.additionalConsentedProducts;
+      return { link_token: "link-fid-token", expiration: "2026-12-25T00:00:00Z" };
+    },
+    async exchangePublicToken(publicToken) {
+      return { access_token: `access-prod-${publicToken}`, item_id: "item_fidelity_1" };
+    },
+    async getAccounts() {
+      return { accounts: fidelityAccounts, item: { item_id: "item_fidelity_1", institution_id: "ins_12" } };
+    },
+    async syncTransactions() {
+      // Fidelity investment accounts return 0 transactions on /transactions/sync
+      return { added: [], modified: [], removedIds: [], nextCursor: "cur_fid_0" };
+    },
+    async getInvestmentsHoldings() {
+      return {
+        accounts: fidelityAccounts,
+        securities: [
+          {
+            security_id: "sec_fxaix",
+            name: "Fidelity 500 Index Fund",
+            ticker_symbol: "FXAIX",
+            type: "mutual fund",
+            subtype: "mutual fund",
+            close_price: 200,
+          },
+          {
+            security_id: "sec_spaxx",
+            name: "Fidelity Government Money Market",
+            ticker_symbol: "SPAXX",
+            type: "mutual fund",
+            subtype: "money market fund",
+            close_price: 1,
+            is_cash_equivalent: true,
+          },
+        ],
+        holdings: [
+          {
+            account_id: "fid_roth",
+            security_id: "sec_fxaix",
+            institution_price: 200,
+            institution_value: 25000,
+            cost_basis: 20000,
+            quantity: 125,
+          },
+          {
+            account_id: "fid_cma",
+            security_id: "sec_spaxx",
+            institution_price: 1,
+            institution_value: 9400,
+            cost_basis: 9400,
+            quantity: 9400,
+          },
+        ],
+      };
+    },
+    async getInvestmentsTransactions() {
+      invTxCalls += 1;
+      return {
+        accounts: fidelityAccounts,
+        securities: [],
+        investmentTransactions: [
+          // Real CMA paycheck deposit -> KEEP (negative inflow)
+          {
+            investment_transaction_id: "cma_dep_1",
+            account_id: "fid_cma",
+            security_id: null,
+            date: "2026-12-20",
+            name: "DIRECT DEPOSIT EMPLOYER",
+            quantity: 0,
+            amount: 3400,
+            price: 0,
+            fees: 0,
+            type: "cash",
+            subtype: "deposit",
+          },
+          // Real CMA Chase credit card autopay -> KEEP (positive outflow)
+          {
+            investment_transaction_id: "cma_bill_1",
+            account_id: "fid_cma",
+            security_id: null,
+            date: "2026-12-21",
+            name: "CHASE CREDIT CRD EPAY",
+            quantity: 0,
+            amount: 1250,
+            price: 0,
+            fees: 0,
+            type: "cash",
+            subtype: "withdrawal",
+          },
+          // Core SPAXX auto-sweep buy -> MUST FILTER OUT
+          {
+            investment_transaction_id: "cma_spaxx_sweep",
+            account_id: "fid_cma",
+            security_id: "sec_spaxx",
+            date: "2026-12-20",
+            name: "YOU BOUGHT FIDELITY GOVERNMENT MONEY MARKET (SPAXX)",
+            quantity: 3400,
+            amount: 3400,
+            price: 1,
+            fees: 0,
+            type: "buy",
+            subtype: "buy",
+          },
+          // 401k internal contribution/dividend -> MUST FILTER OUT from spending feed
+          {
+            investment_transaction_id: "k401_contrib",
+            account_id: "fid_401k",
+            security_id: "sec_fxaix",
+            date: "2026-12-20",
+            name: "401K PAYROLL CONTRIBUTION",
+            quantity: 5,
+            amount: -1000,
+            price: 200,
+            fees: 0,
+            type: "cash",
+            subtype: "contribution",
+          },
+        ],
+      };
+    },
+    async removeItem() {},
+  };
+
+  const worker = createWorkerHandler(() => mockPlaid);
+  const { ctx, flush } = makeCtx();
+
+  const createRes = await worker.fetch(
+    new Request("https://duet-sync.workers.dev/api/households", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    }),
+    env,
+    ctx
+  );
+  const { syncToken } = (await createRes.json()) as any;
+  const authHeaders = {
+    Authorization: `Bearer ${syncToken}`,
+    "Content-Type": "application/json",
+  };
+
+  // Exchange Fidelity token
+  const exRes = await worker.fetch(
+    new Request("https://duet-sync.workers.dev/api/plaid/exchange", {
+      method: "POST",
+      headers: authHeaders,
+      body: JSON.stringify({
+        publicToken: "pub_fid_1",
+        partnerRole: "partnerA",
+        institutionId: "ins_12",
+        institutionName: "Fidelity",
+      }),
+    }),
+    env,
+    ctx
+  );
+  assert.equal(exRes.status, 201);
+  const exBody = (await exRes.json()) as any;
+
+  // Verify 3 accounts, 2 holdings, and ONLY the 2 real CMA cash transactions (SPAXX sweep & 401k filtered out!)
+  assert.equal(exBody.accounts.length, 3);
+  assert.equal(exBody.holdings.length, 2);
+  assert.equal(exBody.transactions.length, 2);
+
+  const dep = exBody.transactions.find((t: any) => t.transactionId === "inv_cma_dep_1");
+  const bill = exBody.transactions.find((t: any) => t.transactionId === "inv_cma_bill_1");
+  assert.ok(dep, "CMA deposit should be surfaced");
+  assert.equal(dep.amount, -3400, "Deposit must be negative inflow");
+  assert.equal(dep.categoryPrimary, "INCOME");
+  assert.ok(bill, "CMA withdrawal should be surfaced");
+  assert.equal(bill.amount, 1250, "Withdrawal must be positive outflow");
+
+  // Update Mode on Fidelity Item must pass additionalConsentedProducts: ["investments"] (0 new slots!)
+  const updateRes = await worker.fetch(
+    new Request("https://duet-sync.workers.dev/api/plaid/link-token", {
+      method: "POST",
+      headers: authHeaders,
+      body: JSON.stringify({ partnerRole: "partnerA", itemId: "item_fidelity_1" }),
+    }),
+    env,
+    ctx
+  );
+  assert.equal(updateRes.status, 200);
+  assert.deepEqual(lastAdditionalProducts, ["investments"]);
+
+  // INVESTMENTS_TRANSACTIONS: HISTORICAL_UPDATE webhook triggers background re-sync
+  const whRes = await worker.fetch(
+    new Request("https://duet-sync.workers.dev/api/plaid/webhook", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        webhook_type: "INVESTMENTS_TRANSACTIONS",
+        webhook_code: "HISTORICAL_UPDATE",
+        item_id: "item_fidelity_1",
+      }),
+    }),
+    env,
+    ctx
+  );
+  assert.equal(whRes.status, 200);
+  await flush();
+  assert.equal(invTxCalls, 2);
 });

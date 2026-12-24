@@ -223,6 +223,12 @@ struct BankSyncSheet: View {
                                 )
                                 .font(.caption2)
                                 .foregroundStyle(item.needsReauth ? DuetTheme.amber : DuetTheme.textSecondary)
+                                if let msg = item.errorMessage, !msg.isEmpty {
+                                    Text(msg)
+                                        .font(.caption2)
+                                        .foregroundStyle(DuetTheme.amber)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
                             }
 
                             Spacer()

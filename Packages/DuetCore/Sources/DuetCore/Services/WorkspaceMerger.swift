@@ -35,13 +35,11 @@ public enum WorkspaceMerger {
             deleted: combinedDeleted
         )
 
-        // Holdings: union by ID, prefer newer `lastUpdated`.
-        let mergedHoldings = mergeByTimestamp(
+        // Holdings: union by ID (and deduplicate synced Plaid holdings by externalId), prefer newer `lastUpdated`.
+        let mergedHoldings = mergeHoldings(
             local: local.holdings,
             remote: remote.holdings,
-            deleted: combinedDeleted,
-            id: \.id,
-            timestamp: \.lastUpdated
+            deleted: combinedDeleted
         )
 
         // Categories: union by ID.
@@ -200,6 +198,36 @@ public enum WorkspaceMerger {
             }
         }
         return Array(map.values)
+    }
+
+    private static func mergeHoldings(
+        local: [InvestmentHolding],
+        remote: [InvestmentHolding],
+        deleted: Set<UUID>
+    ) -> [InvestmentHolding] {
+        let byId = mergeByTimestamp(
+            local: local,
+            remote: remote,
+            deleted: deleted,
+            id: \.id,
+            timestamp: \.lastUpdated
+        )
+        var dedupedByExternal: [String: InvestmentHolding] = [:]
+        var manual: [InvestmentHolding] = []
+        for holding in byId {
+            if let ext = holding.externalId, !ext.isEmpty {
+                if let existing = dedupedByExternal[ext] {
+                    if holding.lastUpdated > existing.lastUpdated {
+                        dedupedByExternal[ext] = holding
+                    }
+                } else {
+                    dedupedByExternal[ext] = holding
+                }
+            } else {
+                manual.append(holding)
+            }
+        }
+        return manual + Array(dedupedByExternal.values)
     }
 
     private static func mergeByTimestamp<T>(

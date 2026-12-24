@@ -8,6 +8,7 @@ public struct IngestionBatchReport: Equatable, Sendable {
     public var ignoredNoiseCount: Int
     public var deduplicatedCount: Int
     public var autoTransferCount: Int
+    public var holdingsSyncedCount: Int
     public var potentialSettlementHints: [PotentialSettlementHint]
 
     public init(
@@ -17,6 +18,7 @@ public struct IngestionBatchReport: Equatable, Sendable {
         ignoredNoiseCount: Int = 0,
         deduplicatedCount: Int = 0,
         autoTransferCount: Int = 0,
+        holdingsSyncedCount: Int = 0,
         potentialSettlementHints: [PotentialSettlementHint] = []
     ) {
         self.addedCount = addedCount
@@ -25,6 +27,7 @@ public struct IngestionBatchReport: Equatable, Sendable {
         self.ignoredNoiseCount = ignoredNoiseCount
         self.deduplicatedCount = deduplicatedCount
         self.autoTransferCount = autoTransferCount
+        self.holdingsSyncedCount = holdingsSyncedCount
         self.potentialSettlementHints = potentialSettlementHints
     }
 }
@@ -692,6 +695,7 @@ public final class DuetStore {
                 let prevBalance = data.accounts[idx].balance
                 data.accounts[idx].name = plaidAcct.name
                 data.accounts[idx].institution = plaidAcct.institutionName
+                data.accounts[idx].type = plaidAcct.mappedAccountType
                 data.accounts[idx].mask = plaidAcct.mask ?? data.accounts[idx].mask
                 data.accounts[idx].balance = roundedBalance
                 data.accounts[idx].creditLimit = roundedLimit ?? data.accounts[idx].creditLimit
@@ -858,6 +862,94 @@ public final class DuetStore {
                 data.transactions.removeAll { $0.id == tx.id }
                 data.deletedRecordIds.insert(tx.id)
                 report.removedCount += 1
+            }
+        }
+
+        // 4. Reconcile Plaid investment holdings (Roth IRA, 401k, brokerage — skip pure cash sweep inside Checking/CMA)
+        if !feed.holdings.isEmpty {
+            let localAccountById = Dictionary(uniqueKeysWithValues: data.accounts.map { ($0.id, $0) })
+            var activeHoldingKeysByLocalAccount: [UUID: Set<String>] = [:]
+
+            for incoming in feed.holdings {
+                guard let localAccountId = plaidAccountMap[incoming.accountId],
+                      let localAccount = localAccountById[localAccountId] else {
+                    continue
+                }
+
+                let mappedClass = incoming.mappedAssetClass
+                // Don't double-count core cash/money-market sweep (e.g. SPAXX) inside Checking/CMA accounts as portfolio investments.
+                if (localAccount.type == .checking || localAccount.type == .savings) && mappedClass == .cash {
+                    continue
+                }
+
+                let rawQty = Decimal(incoming.quantity)
+                let rawVal = Decimal(incoming.institutionValue)
+                let shares: Decimal
+                let currentPrice: Decimal
+                if rawQty > 0 {
+                    shares = rawQty
+                    if incoming.institutionPrice > 0 {
+                        currentPrice = Decimal(incoming.institutionPrice)
+                    } else if rawVal > 0 {
+                        currentPrice = rawVal / rawQty
+                    } else {
+                        currentPrice = 1
+                    }
+                } else if rawVal > 0 {
+                    shares = rawVal
+                    currentPrice = 1
+                } else {
+                    continue
+                }
+
+                // Plaid's costBasis is TOTAL cost basis across all shares; convert to per-share averageCostBasis.
+                let avgCostBasis: Decimal
+                if let totalCB = incoming.costBasis, totalCB > 0, shares > 0 {
+                    avgCostBasis = Decimal(totalCB) / shares
+                } else {
+                    avgCostBasis = currentPrice
+                }
+
+                activeHoldingKeysByLocalAccount[localAccountId, default: []].insert(incoming.holdingKey)
+
+                if let existingIdx = data.holdings.firstIndex(where: { $0.externalId == incoming.holdingKey }) {
+                    data.holdings[existingIdx].accountId = localAccountId
+                    data.holdings[existingIdx].symbol = incoming.symbol.uppercased()
+                    data.holdings[existingIdx].name = incoming.name
+                    data.holdings[existingIdx].assetClass = mappedClass
+                    data.holdings[existingIdx].shares = shares
+                    data.holdings[existingIdx].averageCostBasis = avgCostBasis
+                    data.holdings[existingIdx].currentPrice = currentPrice
+                    data.holdings[existingIdx].lastUpdated = now
+                } else {
+                    let holding = InvestmentHolding(
+                        accountId: localAccountId,
+                        symbol: incoming.symbol,
+                        name: incoming.name,
+                        assetClass: mappedClass,
+                        shares: shares,
+                        averageCostBasis: avgCostBasis,
+                        currentPrice: currentPrice,
+                        lastUpdated: now,
+                        externalId: incoming.holdingKey
+                    )
+                    data.holdings.append(holding)
+                }
+                report.holdingsSyncedCount += 1
+            }
+
+            // Prune sold Plaid holdings only on accounts that reported fresh holdings in this feed.
+            let syncedLocalAccountIds = Set(activeHoldingKeysByLocalAccount.keys)
+            if !syncedLocalAccountIds.isEmpty {
+                let staleHoldings = data.holdings.filter { holding in
+                    guard let ext = holding.externalId, !ext.isEmpty else { return false }
+                    guard syncedLocalAccountIds.contains(holding.accountId) else { return false }
+                    return !(activeHoldingKeysByLocalAccount[holding.accountId]?.contains(ext) ?? false)
+                }
+                for stale in staleHoldings {
+                    data.holdings.removeAll { $0.id == stale.id }
+                    data.deletedRecordIds.insert(stale.id)
+                }
             }
         }
 

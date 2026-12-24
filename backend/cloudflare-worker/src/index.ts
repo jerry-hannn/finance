@@ -7,12 +7,19 @@ import {
   timingSafeEqual,
 } from "./crypto.ts";
 import { renderPlaidErrorHtml, renderPlaidLinkHtml } from "./linkPages.ts";
-import { createPlaidClient, PlaidClientError, type PlaidClient } from "./plaid.ts";
+import {
+  createPlaidClient,
+  PlaidClientError,
+  type PlaidAccountAPI,
+  type PlaidClient,
+  type PlaidSecurityAPI,
+} from "./plaid.ts";
 import type {
   Env,
   HouseholdRow,
   PartnerRole,
   PlaidAccountRow,
+  PlaidHoldingRow,
   PlaidItemRow,
   PlaidLinkSessionRow,
   PlaidTransactionRow,
@@ -55,6 +62,69 @@ function parseCookie(header: string | null, name: string): string | null {
   return null;
 }
 
+function isoDateDaysAgo(daysAgo: number): string {
+  const d = new Date(Date.now() - daysAgo * 24 * 60 * 60 * 1000);
+  return d.toISOString().slice(0, 10);
+}
+
+function isRetirementAccount(acct: Pick<PlaidAccountAPI, "name" | "official_name" | "subtype">): boolean {
+  const combined = `${acct.subtype ?? ""} ${acct.name ?? ""} ${acct.official_name ?? ""}`.toLowerCase();
+  return [
+    "401",
+    "403",
+    "457",
+    "ira",
+    "roth",
+    "pension",
+    "retirement",
+    "keogh",
+    "sep",
+    "simple",
+    "profit sharing",
+    "workplace",
+    "thrift",
+    "529",
+  ].some((kw) => combined.includes(kw));
+}
+
+function isCoreSweepDescription(name: string): boolean {
+  const n = name.toLowerCase();
+  return [
+    "spaxx",
+    "fdrxx",
+    "fcash",
+    "fzfxx",
+    "sprxx",
+    "fidelity government money market",
+    "redemption from core",
+    "purchase into core",
+    "reinvestment fidelity",
+    "auto liquidate",
+    "core account sweep",
+    "cash sweep",
+    "you bought fidelity",
+    "you sold fidelity",
+  ].some((kw) => n.includes(kw));
+}
+
+function deriveHoldingSymbol(sec: PlaidSecurityAPI | undefined): string {
+  const ticker = sec?.ticker_symbol?.trim();
+  if (ticker) return ticker.toUpperCase();
+  if (sec?.is_cash_equivalent || (sec?.type ?? "").toLowerCase() === "cash") return "CASH";
+  const words = (sec?.name ?? "FUND")
+    .replace(/[^A-Za-z0-9 ]+/g, " ")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (words.length === 0) return "FUND";
+  if (words.length === 1) return words[0].slice(0, 6).toUpperCase();
+  return words
+    .slice(0, 4)
+    .map((w) => w[0])
+    .join("")
+    .toUpperCase();
+}
+
 async function authenticateHousehold(request: Request, env: Env): Promise<HouseholdRow | null> {
   const auth = request.headers.get("Authorization") ?? "";
   if (!auth.startsWith("Bearer ")) return null;
@@ -74,20 +144,256 @@ async function syncSinglePlaidItem(
   item: PlaidItemRow,
   env: Env,
   plaid: PlaidClient
-): Promise<{ added: number; modified: number; removed: number }> {
+): Promise<{ added: number; modified: number; removed: number; holdingsCount: number }> {
   const encKey = getEncryptionKey(env);
   const accessToken = await decryptSecret(item.access_token_enc, encKey);
   const nowIso = new Date().toISOString();
 
   try {
-    const [accountsResp, txSync] = await Promise.all([
-      plaid.getAccounts(accessToken),
-      plaid.syncTransactions(accessToken, item.cursor),
-    ]);
+    const accountsResp = await plaid.getAccounts(accessToken);
+
+    // Standard Transactions sync (checking/savings/credit cards). Gracefully ignore if brokerage-only Item doesn't support Transactions.
+    let txSync: {
+      added: Awaited<ReturnType<PlaidClient["syncTransactions"]>>["added"];
+      modified: Awaited<ReturnType<PlaidClient["syncTransactions"]>>["modified"];
+      removedIds: string[];
+      nextCursor: string;
+    } = { added: [], modified: [], removedIds: [], nextCursor: item.cursor ?? "" };
+
+    try {
+      txSync = await plaid.syncTransactions(accessToken, item.cursor);
+    } catch (err) {
+      const ignoredCodes = new Set(["PRODUCTS_NOT_SUPPORTED", "NO_ACCOUNTS", "PRODUCT_NOT_READY"]);
+      if (!(err instanceof PlaidClientError && err.errorCode && ignoredCodes.has(err.errorCode))) {
+        throw err;
+      }
+    }
+
+    const accountMap = new Map<string, PlaidAccountAPI>();
+    for (const acct of accountsResp.accounts) {
+      accountMap.set(acct.account_id, acct);
+    }
 
     const statements: D1PreparedStatement[] = [];
+    let holdingsCount = 0;
+    let invTxAddedCount = 0;
+    let needsInvestmentsConsent = false;
 
-    for (const acct of accountsResp.accounts) {
+    const hasInvestmentAccounts = accountsResp.accounts.some(
+      (a) => a.type.toLowerCase() === "investment"
+    );
+
+    // Fetch Investments Holdings & CMA Cash Activity for brokerages / Fidelity CMA / Roth IRA / 401k.
+    if (hasInvestmentAccounts) {
+      if (plaid.getInvestmentsHoldings) {
+        try {
+          const holdingsResp = await plaid.getInvestmentsHoldings(accessToken);
+          for (const acct of holdingsResp.accounts) {
+            accountMap.set(acct.account_id, acct);
+          }
+
+          const secMap = new Map<string, PlaidSecurityAPI>();
+          for (const sec of holdingsResp.securities) {
+            secMap.set(sec.security_id, sec);
+          }
+
+          statements.push(
+            env.DB.prepare("DELETE FROM plaid_holdings WHERE item_id = ?").bind(item.item_id)
+          );
+
+          for (const h of holdingsResp.holdings) {
+            const qty = Number(h.quantity ?? 0);
+            const value = Number(h.institution_value ?? 0);
+            if (qty <= 0 && value <= 0) continue;
+
+            const sec = secMap.get(h.security_id);
+            const symbol = deriveHoldingSymbol(sec);
+            const displayName = (sec?.name ?? symbol).trim();
+            const price =
+              Number(h.institution_price ?? 0) > 0
+                ? Number(h.institution_price)
+                : Number(sec?.close_price ?? 0) > 0
+                  ? Number(sec?.close_price)
+                  : qty > 0
+                    ? value / qty
+                    : 1;
+            const holdingKey = `${h.account_id}:${h.security_id}`;
+
+            statements.push(
+              env.DB.prepare(
+                `INSERT INTO plaid_holdings (
+                  holding_key, item_id, account_id, household_id, partner_role,
+                  security_id, symbol, name, security_type, security_subtype,
+                  quantity, institution_price, institution_value, cost_basis, iso_currency_code, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(holding_key) DO UPDATE SET
+                  symbol = excluded.symbol,
+                  name = excluded.name,
+                  security_type = excluded.security_type,
+                  security_subtype = excluded.security_subtype,
+                  quantity = excluded.quantity,
+                  institution_price = excluded.institution_price,
+                  institution_value = excluded.institution_value,
+                  cost_basis = excluded.cost_basis,
+                  iso_currency_code = excluded.iso_currency_code,
+                  updated_at = excluded.updated_at`
+              ).bind(
+                holdingKey,
+                item.item_id,
+                h.account_id,
+                item.household_id,
+                item.partner_role,
+                h.security_id,
+                symbol,
+                displayName,
+                sec?.type ?? null,
+                sec?.subtype ?? null,
+                qty,
+                price,
+                value,
+                h.cost_basis ?? null,
+                h.iso_currency_code ?? sec?.iso_currency_code ?? "USD",
+                nowIso
+              )
+            );
+            holdingsCount += 1;
+          }
+        } catch (err) {
+          if (
+            err instanceof PlaidClientError &&
+            (err.errorCode === "ADDITIONAL_CONSENT_REQUIRED" || err.errorCode === "PRODUCT_NOT_ENABLED")
+          ) {
+            needsInvestmentsConsent = true;
+          } else if (
+            !(
+              err instanceof PlaidClientError &&
+              err.errorCode &&
+              ["PRODUCT_NOT_READY", "PRODUCTS_NOT_SUPPORTED", "NO_INVESTMENT_ACCOUNTS"].includes(err.errorCode)
+            )
+          ) {
+            throw err;
+          }
+        }
+      }
+
+      if (plaid.getInvestmentsTransactions && !needsInvestmentsConsent) {
+        try {
+          const invTxResp = await plaid.getInvestmentsTransactions(
+            accessToken,
+            isoDateDaysAgo(90),
+            isoDateDaysAgo(0)
+          );
+          for (const acct of invTxResp.accounts) {
+            if (!accountMap.has(acct.account_id)) {
+              accountMap.set(acct.account_id, acct);
+            }
+          }
+
+          for (const invTx of invTxResp.investmentTransactions) {
+            const acct = accountMap.get(invTx.account_id);
+            if (!acct) continue;
+            // Keep Roth IRA / 401k / workplace retirement accounts in Holdings only — never flood spending feed with retirement trades.
+            if (isRetirementAccount(acct)) continue;
+
+            const txType = (invTx.type ?? "").toLowerCase();
+            const txSub = (invTx.subtype ?? "").toLowerCase();
+            const rawName = (invTx.name ?? "").trim();
+            if (!rawName || invTx.amount === 0) continue;
+
+            // Skip security buys/sells, cancellations, dividend reinvestments, and core SPAXX sweeps.
+            if (txType === "buy" || txType === "sell" || txType === "cancel") continue;
+            if (txSub === "reinvestment" || txSub === "buy" || txSub === "sell") continue;
+            if (isCoreSweepDescription(rawName)) continue;
+
+            // Only surface real cash/checking/bill-pay/transfer/fee activity from CMA & taxable brokerage accounts.
+            if (txType !== "cash" && txType !== "transfer" && txType !== "fee") continue;
+
+            // Normalize sign to Plaid Transactions convention: positive = outflow/expense, negative = inflow/income.
+            let normalizedAmount = invTx.amount;
+            const inflowSubtypes = new Set([
+              "deposit",
+              "dividend",
+              "interest",
+              "qualified dividend",
+              "non-qualified dividend",
+              "return of principal",
+              "contribution",
+              "distribution",
+            ]);
+            const outflowSubtypes = new Set([
+              "withdrawal",
+              "fee",
+              "tax",
+              "tax withheld",
+              "management fee",
+              "account fee",
+            ]);
+            if (inflowSubtypes.has(txSub)) {
+              normalizedAmount = -Math.abs(invTx.amount);
+            } else if (outflowSubtypes.has(txSub) || txType === "fee") {
+              normalizedAmount = Math.abs(invTx.amount);
+            }
+
+            let pfcPrimary: string | null = null;
+            if (inflowSubtypes.has(txSub) && normalizedAmount < 0) {
+              pfcPrimary = "INCOME";
+            } else if (txType === "transfer") {
+              pfcPrimary = normalizedAmount < 0 ? "TRANSFER_IN" : "TRANSFER_OUT";
+            }
+
+            const syntheticId = `inv_${invTx.investment_transaction_id}`;
+            statements.push(
+              env.DB.prepare(
+                `INSERT INTO plaid_transactions (
+                  transaction_id, item_id, account_id, household_id, partner_role,
+                  pending_transaction_id, date, name, merchant_name, amount,
+                  pending, pfc_primary, pfc_detailed, removed, updated_at
+                ) VALUES (?, ?, ?, ?, ?, NULL, ?, ?, NULL, ?, 0, ?, ?, 0, ?)
+                ON CONFLICT(transaction_id) DO UPDATE SET
+                  account_id = excluded.account_id,
+                  date = excluded.date,
+                  name = excluded.name,
+                  amount = excluded.amount,
+                  pfc_primary = excluded.pfc_primary,
+                  pfc_detailed = excluded.pfc_detailed,
+                  removed = 0,
+                  updated_at = excluded.updated_at`
+              ).bind(
+                syntheticId,
+                item.item_id,
+                invTx.account_id,
+                item.household_id,
+                item.partner_role,
+                invTx.date,
+                rawName,
+                normalizedAmount,
+                pfcPrimary,
+                txSub || null,
+                nowIso
+              )
+            );
+            invTxAddedCount += 1;
+          }
+        } catch (err) {
+          if (
+            err instanceof PlaidClientError &&
+            (err.errorCode === "ADDITIONAL_CONSENT_REQUIRED" || err.errorCode === "PRODUCT_NOT_ENABLED")
+          ) {
+            needsInvestmentsConsent = true;
+          } else if (
+            !(
+              err instanceof PlaidClientError &&
+              err.errorCode &&
+              ["PRODUCT_NOT_READY", "PRODUCTS_NOT_SUPPORTED", "NO_INVESTMENT_ACCOUNTS"].includes(err.errorCode)
+            )
+          ) {
+            throw err;
+          }
+        }
+      }
+    }
+
+    for (const acct of accountMap.values()) {
       statements.push(
         env.DB.prepare(
           `INSERT INTO plaid_accounts (
@@ -173,11 +479,24 @@ async function syncSinglePlaidItem(
       );
     }
 
-    statements.push(
-      env.DB.prepare(
-        "UPDATE plaid_items SET cursor = ?, status = 'active', error_message = NULL, last_synced_at = ? WHERE item_id = ?"
-      ).bind(txSync.nextCursor, nowIso, item.item_id)
-    );
+    if (needsInvestmentsConsent) {
+      statements.push(
+        env.DB.prepare(
+          "UPDATE plaid_items SET cursor = ?, status = 'login_required', error_message = ?, last_synced_at = ? WHERE item_id = ?"
+        ).bind(
+          txSync.nextCursor,
+          "Tap Reconnect to grant Investments & CMA activity access (0 new slots).",
+          nowIso,
+          item.item_id
+        )
+      );
+    } else {
+      statements.push(
+        env.DB.prepare(
+          "UPDATE plaid_items SET cursor = ?, status = 'active', error_message = NULL, last_synced_at = ? WHERE item_id = ?"
+        ).bind(txSync.nextCursor, nowIso, item.item_id)
+      );
+    }
 
     // D1 free tier allows 50 statements per batch; chunk safely in groups of 40.
     for (let i = 0; i < statements.length; i += 40) {
@@ -185,9 +504,10 @@ async function syncSinglePlaidItem(
     }
 
     return {
-      added: txSync.added.length,
+      added: txSync.added.length + invTxAddedCount,
       modified: txSync.modified.length,
       removed: txSync.removedIds.length,
+      holdingsCount,
     };
   } catch (err) {
     const isLoginRequired =
@@ -207,7 +527,7 @@ async function syncSinglePlaidItem(
 }
 
 async function buildPlaidFeedPayload(householdId: string, env: Env) {
-  const [itemsRes, accountsRes, activeTxRes, removedTxRes] = await Promise.all([
+  const [itemsRes, accountsRes, activeTxRes, removedTxRes, holdingsRes] = await Promise.all([
     env.DB.prepare(
       `SELECT item_id, household_id, partner_role, institution_id, institution_name, status, error_message, last_synced_at, created_at
        FROM plaid_items WHERE household_id = ? ORDER BY created_at ASC`
@@ -229,6 +549,12 @@ async function buildPlaidFeedPayload(householdId: string, env: Env) {
     )
       .bind(householdId)
       .all<{ transaction_id: string }>(),
+    env.DB.prepare(
+      `SELECT * FROM plaid_holdings WHERE household_id = ? ORDER BY institution_value DESC`
+    )
+      .bind(householdId)
+      .all<PlaidHoldingRow>()
+      .catch(() => ({ results: [] as PlaidHoldingRow[] })),
   ]);
 
   const items = (itemsRes.results ?? []).map((it) => ({
@@ -273,6 +599,24 @@ async function buildPlaidFeedPayload(householdId: string, env: Env) {
     categoryDetailed: t.pfc_detailed,
   }));
 
+  const holdings = (holdingsRes.results ?? []).map((h) => ({
+    holdingKey: h.holding_key,
+    itemId: h.item_id,
+    accountId: h.account_id,
+    partnerRole: h.partner_role,
+    securityId: h.security_id,
+    symbol: h.symbol,
+    name: h.name,
+    securityType: h.security_type,
+    securitySubtype: h.security_subtype,
+    quantity: h.quantity,
+    institutionPrice: h.institution_price,
+    institutionValue: h.institution_value,
+    costBasis: h.cost_basis,
+    isoCurrencyCode: h.iso_currency_code,
+    updatedAt: h.updated_at,
+  }));
+
   return {
     items,
     usedTrialSlots: items.length,
@@ -280,6 +624,7 @@ async function buildPlaidFeedPayload(householdId: string, env: Env) {
     accounts,
     transactions,
     removedTransactionIds: (removedTxRes.results ?? []).map((r) => r.transaction_id),
+    holdings,
   };
 }
 
@@ -426,11 +771,14 @@ export function createWorkerHandler(plaidFactory: (env: Env) => PlaidClient = cr
                   .bind(body.error?.error_message ?? "Bank login needs refresh", item.item_id)
                   .run();
               } else if (
-                body.webhook_type === "TRANSACTIONS" &&
-                (body.webhook_code === "SYNC_UPDATES_AVAILABLE" ||
-                  body.webhook_code === "DEFAULT_UPDATE" ||
-                  body.webhook_code === "INITIAL_UPDATE" ||
-                  body.webhook_code === "HISTORICAL_UPDATE")
+                (body.webhook_type === "TRANSACTIONS" &&
+                  (body.webhook_code === "SYNC_UPDATES_AVAILABLE" ||
+                    body.webhook_code === "DEFAULT_UPDATE" ||
+                    body.webhook_code === "INITIAL_UPDATE" ||
+                    body.webhook_code === "HISTORICAL_UPDATE")) ||
+                (body.webhook_type === "HOLDINGS" && body.webhook_code === "DEFAULT_UPDATE") ||
+                (body.webhook_type === "INVESTMENTS_TRANSACTIONS" &&
+                  (body.webhook_code === "DEFAULT_UPDATE" || body.webhook_code === "HISTORICAL_UPDATE"))
               ) {
                 const plaid = plaidFactory(env);
                 ctx.waitUntil(
@@ -546,6 +894,7 @@ export function createWorkerHandler(plaidFactory: (env: Env) => PlaidClient = cr
           let accessToken: string | undefined;
           let mode: "new" | "update" = "new";
           let resolvedItemId: string | null = null;
+          let additionalConsentedProducts: string[] | undefined;
 
           if (body.itemId) {
             const existingItem = await env.DB.prepare(
@@ -560,6 +909,16 @@ export function createWorkerHandler(plaidFactory: (env: Env) => PlaidClient = cr
             accessToken = await decryptSecret(existingItem.access_token_enc, getEncryptionKey(env));
             mode = "update";
             resolvedItemId = existingItem.item_id;
+
+            // If this Item holds investment/CMA accounts (e.g. Fidelity), include investments consent in Update Mode (0 new slots).
+            const invAcctCount = await env.DB.prepare(
+              "SELECT COUNT(*) as cnt FROM plaid_accounts WHERE item_id = ? AND lower(type) = 'investment'"
+            )
+              .bind(existingItem.item_id)
+              .first<{ cnt: number }>();
+            if (Number(invAcctCount?.cnt ?? 0) > 0) {
+              additionalConsentedProducts = ["investments"];
+            }
           } else {
             // Check free Trial Item cap before launching Plaid Link for a brand-new institution!
             const countRow = await env.DB.prepare(
@@ -583,6 +942,7 @@ export function createWorkerHandler(plaidFactory: (env: Env) => PlaidClient = cr
             redirectUri,
             webhookUrl,
             accessToken,
+            additionalConsentedProducts,
           });
 
           const sessionId = randomBase64Url(24);

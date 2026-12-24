@@ -370,4 +370,181 @@ final class PhaseTwoPlaidTests: XCTestCase {
         XCTAssertTrue(mergedOnA.profile.hidePartnerASoloDetails)
         XCTAssertTrue(mergedOnA.profile.hidePartnerBSoloDetails)
     }
+
+    func testFidelityCMAAndInvestmentHoldingsIngestionAndTwoPhoneDedup() {
+        let store = DuetStore(data: DuetWorkspaceData(profile: CoupleProfile()))
+        let feed = PlaidFeedPayload(
+            items: [
+                PlaidLinkedItemSummary(
+                    itemId: "item_fidelity_1",
+                    partnerRole: .partnerA,
+                    institutionId: "ins_12",
+                    institutionName: "Fidelity",
+                    status: "active",
+                    errorMessage: nil,
+                    lastSyncedAt: "2026-12-23T18:00:00Z"
+                )
+            ],
+            usedTrialSlots: 1,
+            maxTrialSlots: 10,
+            accounts: [
+                PlaidSyncedAccount(
+                    accountId: "fid_cma",
+                    itemId: "item_fidelity_1",
+                    partnerRole: .partnerA,
+                    institutionName: "Fidelity",
+                    name: "Cash Management Account",
+                    officialName: "Fidelity Cash Management Account",
+                    mask: "1111",
+                    type: "investment",
+                    subtype: "cash management",
+                    currentBalance: 8500,
+                    availableBalance: 8500,
+                    creditLimit: nil,
+                    isoCurrencyCode: "USD",
+                    updatedAt: "2026-12-23T18:00:00Z"
+                ),
+                PlaidSyncedAccount(
+                    accountId: "fid_roth",
+                    itemId: "item_fidelity_1",
+                    partnerRole: .partnerA,
+                    institutionName: "Fidelity",
+                    name: "Roth IRA",
+                    officialName: "Fidelity Roth IRA",
+                    mask: "2222",
+                    type: "investment",
+                    subtype: "roth",
+                    currentBalance: 32000,
+                    availableBalance: nil,
+                    creditLimit: nil,
+                    isoCurrencyCode: "USD",
+                    updatedAt: "2026-12-23T18:00:00Z"
+                ),
+                PlaidSyncedAccount(
+                    accountId: "fid_401k",
+                    itemId: "item_fidelity_1",
+                    partnerRole: .partnerA,
+                    institutionName: "Fidelity",
+                    name: "Workplace 401(k)",
+                    officialName: "Company 401k Savings Plan",
+                    mask: "3333",
+                    type: "investment",
+                    subtype: "401k",
+                    currentBalance: 45000,
+                    availableBalance: nil,
+                    creditLimit: nil,
+                    isoCurrencyCode: "USD",
+                    updatedAt: "2026-12-23T18:00:00Z"
+                )
+            ],
+            transactions: [
+                PlaidSyncedTransaction(
+                    transactionId: "inv_tx_paycheck",
+                    itemId: "item_fidelity_1",
+                    accountId: "fid_cma",
+                    partnerRole: .partnerA,
+                    pendingTransactionId: nil,
+                    date: "2026-12-20",
+                    name: "DIRECT DEPOSIT PAYROLL",
+                    merchantName: nil,
+                    amount: -3200,
+                    pending: false,
+                    categoryPrimary: "INCOME",
+                    categoryDetailed: "deposit"
+                ),
+                PlaidSyncedTransaction(
+                    transactionId: "inv_tx_chase_autopay",
+                    itemId: "item_fidelity_1",
+                    accountId: "fid_cma",
+                    partnerRole: .partnerA,
+                    pendingTransactionId: nil,
+                    date: "2026-12-21",
+                    name: "CHASE CREDIT CRD EPAY",
+                    merchantName: nil,
+                    amount: 1200,
+                    pending: false,
+                    categoryPrimary: nil,
+                    categoryDetailed: "withdrawal"
+                )
+            ],
+            removedTransactionIds: [],
+            holdings: [
+                // CMA SPAXX core cash should be skipped from Investment Portfolio so checking cash isn't double-counted
+                PlaidSyncedHolding(
+                    holdingKey: "fid_cma:sec_spaxx",
+                    itemId: "item_fidelity_1",
+                    accountId: "fid_cma",
+                    partnerRole: .partnerA,
+                    securityId: "sec_spaxx",
+                    symbol: "SPAXX",
+                    name: "Fidelity Government Money Market",
+                    securityType: "mutual fund",
+                    securitySubtype: "money market fund",
+                    quantity: 8500,
+                    institutionPrice: 1.0,
+                    institutionValue: 8500,
+                    costBasis: 8500
+                ),
+                PlaidSyncedHolding(
+                    holdingKey: "fid_roth:sec_fxaix",
+                    itemId: "item_fidelity_1",
+                    accountId: "fid_roth",
+                    partnerRole: .partnerA,
+                    securityId: "sec_fxaix",
+                    symbol: "FXAIX",
+                    name: "Fidelity 500 Index Fund",
+                    securityType: "mutual fund",
+                    securitySubtype: "mutual fund",
+                    quantity: 100,
+                    institutionPrice: 200,
+                    institutionValue: 20000,
+                    costBasis: 16000
+                ),
+                PlaidSyncedHolding(
+                    holdingKey: "fid_401k:sec_ftihx",
+                    itemId: "item_fidelity_1",
+                    accountId: "fid_401k",
+                    partnerRole: .partnerA,
+                    securityId: "sec_ftihx",
+                    symbol: "FTIHX",
+                    name: "Fidelity Total International Index",
+                    securityType: "mutual fund",
+                    securitySubtype: "mutual fund",
+                    quantity: 500,
+                    institutionPrice: 15,
+                    institutionValue: 7500,
+                    costBasis: 6000
+                )
+            ]
+        )
+
+        let report = store.ingestPlaidFeed(feed)
+        XCTAssertEqual(report.holdingsSyncedCount, 2)
+        XCTAssertEqual(report.addedCount, 2)
+        XCTAssertEqual(report.autoTransferCount, 1)
+
+        // Verify CMA mapped to .checking and Roth/401k mapped to .retirement
+        let cma = store.data.accounts.first(where: { $0.externalProviderId == "fid_cma" })
+        let roth = store.data.accounts.first(where: { $0.externalProviderId == "fid_roth" })
+        let k401 = store.data.accounts.first(where: { $0.externalProviderId == "fid_401k" })
+        XCTAssertEqual(cma?.type, .checking)
+        XCTAssertEqual(roth?.type, .retirement)
+        XCTAssertEqual(k401?.type, .retirement)
+
+        // Verify FXAIX per-share cost basis = $160 ($16,000 / 100 sh) and unrealized gain = $4,000
+        let fxaix = store.data.holdings.first(where: { $0.symbol == "FXAIX" })
+        XCTAssertEqual(fxaix?.averageCostBasis, 160)
+        XCTAssertEqual(fxaix?.marketValue, 20000)
+        XCTAssertEqual(fxaix?.unrealizedGain, 4000)
+        XCTAssertEqual(fxaix?.assetClass, .usEquity)
+
+        let ftihx = store.data.holdings.first(where: { $0.symbol == "FTIHX" })
+        XCTAssertEqual(ftihx?.assetClass, .intlEquity)
+
+        // Verify independent ingestion on Phone 2 deduplicates holdings by externalId during WorkspaceMerger
+        let store2 = DuetStore(data: DuetWorkspaceData(profile: CoupleProfile(activeUserRole: .partnerB)))
+        store2.ingestPlaidFeed(feed)
+        let merged = WorkspaceMerger.merge(local: store.data, remote: store2.data)
+        XCTAssertEqual(merged.holdings.count, 2)
+    }
 }
