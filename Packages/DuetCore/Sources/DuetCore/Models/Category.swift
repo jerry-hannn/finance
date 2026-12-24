@@ -63,6 +63,7 @@ public enum DefaultCategories {
     public static let investmentsId = UUID(uuidString: "11111111-1111-1111-1111-111111111016")!
     public static let creditCardPaymentId = UUID(uuidString: "11111111-1111-1111-1111-111111111017")!
     public static let otherId = UUID(uuidString: "11111111-1111-1111-1111-111111111018")!
+    public static let entertainmentId = UUID(uuidString: "11111111-1111-1111-1111-111111111019")!
 
     public static let availableSymbolIcons: [String] = [
         "house.fill", "bolt.fill", "cart.fill", "fork.knife",
@@ -80,6 +81,7 @@ public enum DefaultCategories {
         FinanceCategory(id: diningId, name: "Dining Out", iconName: "fork.knife", colorHex: "#F87171", group: .lifestyle, defaultSplitMode: .even),
         FinanceCategory(id: coffeeId, name: "Coffee & Cafes", iconName: "cup.and.saucer.fill", colorHex: "#FBBF24", group: .lifestyle, defaultSplitMode: .personal),
         FinanceCategory(id: dateNightId, name: "Date Nights", iconName: "wineglass.fill", colorHex: "#F472B6", group: .travel, defaultSplitMode: .even),
+        FinanceCategory(id: entertainmentId, name: "Entertainment", iconName: "ticket.fill", colorHex: "#C084FC", group: .travel, defaultSplitMode: .even),
         FinanceCategory(id: subscriptionsId, name: "Subscriptions", iconName: "repeat", colorHex: "#A78BFA", group: .essentials, defaultSplitMode: .even),
         FinanceCategory(id: transitId, name: "Transit & Rides", iconName: "tram.fill", colorHex: "#818CF8", group: .essentials, defaultSplitMode: .personal),
         FinanceCategory(id: shoppingId, name: "Shopping", iconName: "bag.fill", colorHex: "#FB923C", group: .personal, defaultSplitMode: .personal),

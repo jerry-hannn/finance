@@ -991,8 +991,8 @@ public final class DuetStore {
                         }
                     } else if !existing.isReviewed
                         && existing.kind == .expense
-                        && existing.categoryId == DefaultCategories.diningId
-                        && (incoming.categoryPrimary?.uppercased() != "FOOD_AND_DRINK") {
+                        && ((existing.categoryId == DefaultCategories.diningId && incoming.categoryPrimary?.uppercased() != "FOOD_AND_DRINK")
+                            || (existing.categoryId == DefaultCategories.dateNightId && incoming.categoryPrimary?.uppercased() == "ENTERTAINMENT")) {
                         let remapped = TransactionIngestionEngine.mapPlaidCategory(
                             primary: incoming.categoryPrimary,
                             detailed: incoming.categoryDetailed,

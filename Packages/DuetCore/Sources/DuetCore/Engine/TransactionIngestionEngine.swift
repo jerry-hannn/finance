@@ -357,6 +357,7 @@ public enum TransactionIngestionEngine {
             (["sweetgreen", "cava", "chipotle", "ramen", "sushi", "pizza", "taco", "doordash", "ubereats", "grubhub", "restaurant", "grill", "kitchen", "thai", "noodle", "burger"], DefaultCategories.diningId),
             (["uber", "lyft", "mta", "metro", "bart", "waymo", "shell", "chevron", "exxon", "parking", "transit", "lime"], DefaultCategories.transitId),
             (["spotify", "netflix", "hulu", "icloud", "apple.com/bill", "youtube", "openai", "anthropic", "nytimes", "disney", "max.com", "amazon prime"], DefaultCategories.subscriptionsId),
+            (["amc", "regal", "alamo drafthouse", "cinemark", "movie", "cinema", "theater", "theatre", "ticketmaster", "stubhub", "seatgeek", "live nation", "axs", "eventbrite", "bowling", "arcade", "museum", "zoo", "aquarium", "concert", "comedy", "steam", "playstation", "nintendo", "xbox", "riot games", "mini golf", "topgolf"], DefaultCategories.entertainmentId),
             (["equinox", "classpass", "soulcycle", "barry", "pilates", "gym", "cvs", "walgreens", "pharmacy", "sephora"], DefaultCategories.wellnessId),
             (["delta", "united", "american air", "jetblue", "southwest", "airbnb", "marriott", "hilton", "hyatt", "expedia", "hotel", "airline"], DefaultCategories.travelId),
             (["coned", "pge", "pg&e", "verizon", "att", "t-mobile", "comcast", "xfinity", "spectrum", "electric", "water", "utility"], DefaultCategories.utilitiesId),
@@ -584,7 +585,7 @@ public enum TransactionIngestionEngine {
             if det.contains("SUBSCRIPTION") || det.contains("STREAMING") { return DefaultCategories.subscriptionsId }
             if pri == "HOME_IMPROVEMENT" { return DefaultCategories.homeId }
             if pri == "GENERAL_MERCHANDISE" { return DefaultCategories.shoppingId }
-            if pri == "ENTERTAINMENT" { return DefaultCategories.dateNightId }
+            if pri == "ENTERTAINMENT" { return DefaultCategories.entertainmentId }
             if pri == "BANK_FEES" || pri == "GOVERNMENT_AND_NON_PROFIT" || pri == "LOAN_PAYMENTS" {
                 return DefaultCategories.otherId
             }

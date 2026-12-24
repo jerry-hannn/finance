@@ -1119,4 +1119,26 @@ final class PhaseTwoPlaidTests: XCTestCase {
         let mergedAfterClear = WorkspaceMerger.merge(local: jerryData, remote: clearedAlyssa)
         XCTAssertNil(mergedAfterClear.profile.trackingStartDay)
     }
+
+    func testEntertainmentCategoryBackfillAndPlaidMapping() {
+        let olderCategories = DefaultCategories.all.filter { $0.id != DefaultCategories.entertainmentId }
+        let store = DuetStore(data: DuetWorkspaceData(categories: olderCategories))
+        XCTAssertTrue(store.data.categories.contains { $0.id == DefaultCategories.entertainmentId && $0.name == "Entertainment" })
+
+        let plaidMapped = TransactionIngestionEngine.mapPlaidCategory(
+            primary: "ENTERTAINMENT",
+            detailed: "ENTERTAINMENT_MOVIES_AND_THEATERS",
+            merchant: "AMC Metreon 16",
+            kind: .expense,
+            categories: store.data.categories
+        )
+        XCTAssertEqual(plaidMapped, DefaultCategories.entertainmentId)
+
+        let keywordMapped = TransactionIngestionEngine.inferCategoryId(
+            merchant: "Ticketmaster Live",
+            kind: .expense,
+            categories: store.data.categories
+        )
+        XCTAssertEqual(keywordMapped, DefaultCategories.entertainmentId)
+    }
 }
