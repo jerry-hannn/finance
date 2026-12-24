@@ -146,7 +146,7 @@ struct ManageCategoriesView: View {
                                 .foregroundStyle(DuetTheme.textMuted)
                             HStack {
                                 Picker("Default Split", selection: $defaultSplit) {
-                                    ForEach([SplitMode.even, .incomeProportional, .personal, .treat]) { m in
+                                    ForEach([SplitMode.even, .personal, .treat]) { m in
                                         Text(m.displayName).tag(m)
                                     }
                                 }

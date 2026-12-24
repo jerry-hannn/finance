@@ -234,7 +234,7 @@ struct AddRecurringSheet: View {
                                 .foregroundStyle(DuetTheme.textMuted)
                             HStack {
                                 Picker("Split Mode", selection: $splitMode) {
-                                    ForEach([SplitMode.even, .incomeProportional, .personal, .treat, .paidForPartner]) { mode in
+                                    ForEach([SplitMode.even, .personal, .paidForPartner, .treat]) { mode in
                                         Text(mode.displayName).tag(mode)
                                     }
                                 }

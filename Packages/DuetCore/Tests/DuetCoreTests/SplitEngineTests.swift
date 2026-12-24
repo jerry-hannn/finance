@@ -194,4 +194,113 @@ final class SplitEngineTests: XCTestCase {
         XCTAssertEqual(result.partnerBShare, 40)
         XCTAssertEqual(result.netImpactToPartnerA, 40)
     }
+
+    func testAuthorizedUserCardOwnerAssignmentComputesExactIOU() {
+        let jerryBilt = Account(name: "Jerry Bilt", institution: "Bilt", type: .creditCard, ownership: .partnerA, balance: 200)
+        let alyssaAmex = Account(name: "Alyssa Amex", institution: "Amex", type: .creditCard, ownership: .partnerB, balance: 150)
+
+        let alyssaOnJerryBilt = Transaction(
+            merchant: "Sephora",
+            amount: 100,
+            kind: .expense,
+            categoryId: DefaultCategories.wellnessId,
+            accountId: jerryBilt.id,
+            paidBy: .partnerA,
+            isReviewed: false
+        )
+        let jerryOnAlyssaAmex = Transaction(
+            merchant: "Golf Shop",
+            amount: 80,
+            kind: .expense,
+            categoryId: DefaultCategories.shoppingId,
+            accountId: alyssaAmex.id,
+            paidBy: .partnerB,
+            isReviewed: false
+        )
+        let jerryOwnCharge = Transaction(
+            merchant: "Blue Bottle",
+            amount: 12,
+            kind: .expense,
+            categoryId: DefaultCategories.coffeeId,
+            accountId: jerryBilt.id,
+            paidBy: .partnerA,
+            isReviewed: false
+        )
+
+        let store = DuetStore(data: DuetWorkspaceData(
+            profile: profile,
+            accounts: [jerryBilt, alyssaAmex],
+            transactions: [alyssaOnJerryBilt, jerryOnAlyssaAmex, jerryOwnCharge]
+        ))
+
+        // Jerry swipes Left (Other = Partner B) on Alyssa's AU charge on Jerry's Bilt -> .paidForPartner (B owes A $100)
+        store.assignExpenseOwner(transactionId: alyssaOnJerryBilt.id, ownerRole: .partnerB)
+        let tx1 = store.data.transactions.first { $0.id == alyssaOnJerryBilt.id }!
+        XCTAssertEqual(tx1.split.mode, .paidForPartner)
+        XCTAssertTrue(tx1.isReviewed)
+        let split1 = SplitEngine.computeSplit(for: tx1, profile: profile)
+        XCTAssertEqual(split1.partnerAShare, 0)
+        XCTAssertEqual(split1.partnerBShare, 100)
+        XCTAssertEqual(split1.netImpactToPartnerA, 100)
+
+        // Jerry swipes Right (Myself = Partner A) on Jerry's AU charge on Alyssa's Amex -> .paidForPartner (A owes B $80)
+        store.assignExpenseOwner(transactionId: jerryOnAlyssaAmex.id, ownerRole: .partnerA)
+        let tx2 = store.data.transactions.first { $0.id == jerryOnAlyssaAmex.id }!
+        XCTAssertEqual(tx2.split.mode, .paidForPartner)
+        XCTAssertTrue(tx2.isReviewed)
+        let split2 = SplitEngine.computeSplit(for: tx2, profile: profile)
+        XCTAssertEqual(split2.partnerAShare, 80)
+        XCTAssertEqual(split2.partnerBShare, 0)
+        XCTAssertEqual(split2.netImpactToPartnerA, -80)
+
+        // Jerry swipes Right (Myself = Partner A) on his own charge on his own Bilt -> .personal ($0 owed)
+        store.assignExpenseOwner(transactionId: jerryOwnCharge.id, ownerRole: .partnerA)
+        let tx3 = store.data.transactions.first { $0.id == jerryOwnCharge.id }!
+        XCTAssertEqual(tx3.split.mode, .personal)
+        XCTAssertEqual(SplitEngine.computeSplit(for: tx3, profile: profile).netImpactToPartnerA, 0)
+
+        // Net household tab: B owes A $100, A owes B $80 -> net B owes A $20!
+        let summary = SplitEngine.computeBalanceSummary(
+            transactions: store.data.transactions,
+            settlements: [],
+            profile: profile
+        )
+        XCTAssertEqual(summary.netOwedToPartnerA, 20)
+    }
+
+    func testRequeueReviewedExpensesResetsOnlyEligibleSpendingExpenses() {
+        var privateProfile = profile!
+        privateProfile.activeUserRole = .partnerA
+        privateProfile.hidePartnerBSoloDetails = true
+
+        let decDate = DateHelpers.date(year: 2026, month: 12, day: 18)
+        let novDate = DateHelpers.date(year: 2026, month: 11, day: 18)
+
+        let decDinner = Transaction(date: decDate, merchant: "Ramen", amount: 50, kind: .expense, categoryId: DefaultCategories.diningId, accountId: accountId, paidBy: .partnerA, split: .even, isReviewed: true)
+        let novGroceries = Transaction(date: novDate, merchant: "Trader Joe's", amount: 90, kind: .expense, categoryId: DefaultCategories.groceriesId, accountId: accountId, paidBy: .partnerA, split: .even, isReviewed: true)
+        let partnerPrivateSolo = Transaction(date: decDate, merchant: "Private Gift", amount: 120, kind: .expense, categoryId: DefaultCategories.shoppingId, accountId: accountId, paidBy: .partnerB, split: .personal, isReviewed: true)
+        let robinhoodTransfer = Transaction(date: decDate, merchant: "Robinhood", amount: 500, kind: .transfer, categoryId: DefaultCategories.investmentsId, accountId: accountId, paidBy: .partnerA, split: .personal, isReviewed: true)
+        let paycheck = Transaction(date: decDate, merchant: "Payroll", amount: 4000, kind: .income, categoryId: DefaultCategories.paycheckId, accountId: accountId, paidBy: .partnerA, split: .personal, isReviewed: true)
+
+        let store = DuetStore(data: DuetWorkspaceData(
+            profile: privateProfile,
+            transactions: [decDinner, novGroceries, partnerPrivateSolo, robinhoodTransfer, paycheck]
+        ))
+
+        // Month-scoped requeue for Dec 2026 moves ONLY decDinner (not Nov, not private solo, not transfer/income)
+        let decMoved = store.requeueReviewedExpenses(in: MonthKey(year: 2026, month: 12))
+        XCTAssertEqual(decMoved, 1)
+        XCTAssertEqual(store.data.transactions.first { $0.id == decDinner.id }?.isReviewed, false)
+        XCTAssertEqual(store.data.transactions.first { $0.id == decDinner.id }?.split.mode, .personal)
+        XCTAssertEqual(store.data.transactions.first { $0.id == novGroceries.id }?.isReviewed, true)
+        XCTAssertEqual(store.data.transactions.first { $0.id == partnerPrivateSolo.id }?.isReviewed, true)
+        XCTAssertEqual(store.data.transactions.first { $0.id == robinhoodTransfer.id }?.isReviewed, true)
+        XCTAssertEqual(store.data.transactions.first { $0.id == paycheck.id }?.isReviewed, true)
+
+        // All-time requeue moves novGroceries too, still preserving transfers, income, and partner private solo
+        let allMoved = store.requeueReviewedExpenses(in: nil)
+        XCTAssertEqual(allMoved, 1)
+        XCTAssertEqual(store.data.transactions.first { $0.id == novGroceries.id }?.isReviewed, false)
+        XCTAssertEqual(store.data.transactions.first { $0.id == robinhoodTransfer.id }?.isReviewed, true)
+    }
 }

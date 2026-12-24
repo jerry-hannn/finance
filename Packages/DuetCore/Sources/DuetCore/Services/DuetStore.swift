@@ -458,6 +458,53 @@ public final class DuetStore {
         touchWorkspace()
     }
 
+    /// Assigns 100% of an expense to `ownerRole` (handling AU cards cleanly):
+    /// cardholder's own solo -> `.personal`; other partner on AU card -> `.paidForPartner` (100% IOU).
+    public func assignExpenseOwner(transactionId: UUID, ownerRole: PartnerRole) {
+        guard let idx = data.transactions.firstIndex(where: { $0.id == transactionId }) else { return }
+        let paidBy = data.transactions[idx].paidBy
+        data.transactions[idx].split = SplitConfiguration(
+            mode: SplitEngine.soloSplitMode(forOwner: ownerRole, paidBy: paidBy)
+        )
+        data.transactions[idx].isReviewed = true
+        data.transactions[idx].updatedAt = Date()
+        touchWorkspace()
+    }
+
+    /// Moves reviewed spending expenses (never transfers, card payments, investments, income,
+    /// or the other partner's private solo expenses) back into the Swipe-to-Sort queue.
+    @discardableResult
+    public func requeueReviewedExpenses(
+        in month: MonthKey? = nil,
+        calendar: Calendar = .current
+    ) -> Int {
+        let excludedIds = Set(data.categories.filter(\.isExcludedFromBudget).map(\.id))
+        let now = Date()
+        var count = 0
+
+        for idx in data.transactions.indices {
+            let tx = data.transactions[idx]
+            guard tx.kind == .expense,
+                  tx.isReviewed,
+                  !excludedIds.contains(tx.categoryId),
+                  !data.profile.isTransactionMaskedForActiveViewer(tx) else {
+                continue
+            }
+            if let month, !DateHelpers.isSameMonth(tx.date, month: month, calendar: calendar) {
+                continue
+            }
+            data.transactions[idx].isReviewed = false
+            data.transactions[idx].split = .personal
+            data.transactions[idx].updatedAt = now
+            count += 1
+        }
+
+        if count > 0 {
+            touchWorkspace()
+        }
+        return count
+    }
+
     public func addReaction(transactionId: UUID, reaction: PartnerReaction) {
         guard let idx = data.transactions.firstIndex(where: { $0.id == transactionId }) else { return }
         data.transactions[idx].reactions.append(reaction)

@@ -289,6 +289,37 @@ public final class DuetAppModel {
         syncFromStore()
     }
 
+    public func assignExpenseOwner(transactionId: UUID, ownerRole: PartnerRole) {
+        store.assignExpenseOwner(transactionId: transactionId, ownerRole: ownerRole)
+        syncFromStore()
+    }
+
+    public func reviewedSortableExpensesCount(in month: MonthKey? = nil) -> Int {
+        let excludedIds = Set(data.categories.filter(\.isExcludedFromBudget).map(\.id))
+        return data.transactions.filter { tx in
+            guard tx.kind == .expense,
+                  tx.isReviewed,
+                  !excludedIds.contains(tx.categoryId),
+                  !data.profile.isTransactionMaskedForActiveViewer(tx) else {
+                return false
+            }
+            if let month {
+                return DateHelpers.isSameMonth(tx.date, month: month)
+            }
+            return true
+        }.count
+    }
+
+    @discardableResult
+    public func requeueReviewedExpenses(in month: MonthKey? = nil) -> Int {
+        let moved = store.requeueReviewedExpenses(in: month)
+        syncFromStore()
+        if moved > 0 {
+            showToast("Moved \(moved) expense\(moved == 1 ? "" : "s") back to Swipe to Sort")
+        }
+        return moved
+    }
+
     public func addReaction(transactionId: UUID, iconName: String, comment: String? = nil) {
         let reaction = PartnerReaction(partner: data.profile.activeUserRole, iconName: iconName, comment: comment)
         store.addReaction(transactionId: transactionId, reaction: reaction)

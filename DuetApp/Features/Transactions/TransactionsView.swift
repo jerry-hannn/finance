@@ -143,7 +143,7 @@ struct TransactionsView: View {
                                         Text("Swipe to sort \(model.unreviewedTransactions.count) unsorted")
                                             .font(.subheadline.weight(.semibold))
                                             .foregroundStyle(DuetTheme.textPrimary)
-                                        Text("Swipe left for 50/50 · right for solo")
+                                        Text("Left: partner · Up: 50/50 · Right: myself")
                                             .font(.caption2)
                                             .foregroundStyle(DuetTheme.textSecondary)
                                     }
@@ -172,10 +172,10 @@ struct TransactionsView: View {
                                     .swipeActions(edge: .leading, allowsFullSwipe: true) {
                                         if tx.kind == .expense && !isMasked {
                                             Button {
-                                                model.quickUpdateSplit(transactionId: tx.id, mode: .personal)
+                                                model.assignExpenseOwner(transactionId: tx.id, ownerRole: model.profile.activeUserRole)
                                                 DuetHaptics.success()
                                             } label: {
-                                                Label("Solo", systemImage: "person")
+                                                Label("Myself", systemImage: "person")
                                             }
                                             .tint(DuetTheme.textSecondary)
                                         }
@@ -225,7 +225,14 @@ struct TransactionsView: View {
                             .foregroundStyle(DuetTheme.textSecondary)
                     }
                 }
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button {
+                        showReviewQueue = true
+                    } label: {
+                        Image(systemName: "rectangle.stack")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(model.unreviewedTransactions.isEmpty ? DuetTheme.textSecondary : DuetTheme.amber)
+                    }
                     Button {
                         onOpenAddExpense()
                     } label: {

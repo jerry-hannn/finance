@@ -24,11 +24,6 @@ struct SettingsView: View {
     @State private var showResetAlert = false
     @State private var showFreshStartAlert = false
 
-    private var fairRatioA: Int {
-        let ratio = model.profile.partnerAIncomeRatio
-        return Int((ratio * 100).rounded())
-    }
-
     var body: some View {
         NavigationStack {
             ScrollView(showsIndicators: false) {
@@ -242,7 +237,7 @@ struct SettingsView: View {
             SectionLabel("Default Split Style")
 
             Picker("Default Split", selection: Binding(
-                get: { model.profile.defaultSplitMode },
+                get: { model.profile.defaultSplitMode == .personal ? SplitMode.personal : SplitMode.even },
                 set: { newMode in
                     var updated = model.profile
                     updated.defaultSplitMode = newMode
@@ -251,39 +246,13 @@ struct SettingsView: View {
                 }
             )) {
                 Text("50 / 50").tag(SplitMode.even)
-                Text("Fair Split").tag(SplitMode.incomeProportional)
                 Text("Solo").tag(SplitMode.personal)
             }
             .pickerStyle(.segmented)
 
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Text("Fair Split Ratio")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(DuetTheme.textSecondary)
-                    Spacer()
-                    Text("\(model.profile.partnerA.name) \(fairRatioA)% · \(model.profile.partnerB.name) \(100 - fairRatioA)%")
-                        .font(.caption.weight(.semibold))
-                        .monospacedDigit()
-                        .foregroundStyle(DuetTheme.textPrimary)
-                }
-
-                GeometryReader { geo in
-                    HStack(spacing: 2) {
-                        Capsule()
-                            .fill(DuetTheme.mint)
-                            .frame(width: max(10, geo.size.width * (Double(fairRatioA) / 100.0)))
-                        Capsule()
-                            .fill(DuetTheme.lilac)
-                    }
-                }
-                .frame(height: 5)
-
-                Text("Calculated from each partner's monthly take-home pay. Tap either partner above to adjust.")
-                    .font(.caption2)
-                    .foregroundStyle(DuetTheme.textMuted)
-            }
-            .padding(.top, 2)
+            Text("Swipe up for 50/50, right for yourself, left for your partner, or tap Custom for exact splits.")
+                .font(.caption2)
+                .foregroundStyle(DuetTheme.textMuted)
         }
         .duetCard()
     }
@@ -681,7 +650,7 @@ private struct PartnerEditorSheet: View {
                         }
                         .padding(12)
                         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(DuetTheme.surfaceElevated))
-                        Text("Only used if you choose Fair Split (income-proportional) instead of 50/50. Ignored on 50/50 and Solo expenses.")
+                        Text("Optional baseline for household income and savings insights.")
                             .font(.caption2)
                             .foregroundStyle(DuetTheme.textMuted)
                     }

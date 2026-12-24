@@ -4,6 +4,13 @@ import Foundation
 /// penny-accurate rounding, budget-true economic cost allocation, and live settle-up balances.
 public enum SplitEngine {
 
+    /// Resolves the SplitMode when assigning 100% of an expense to `ownerRole` (handling Authorized User cards):
+    /// - If `ownerRole == paidBy`, it's the cardholder's own solo expense (`.personal`, $0 debt).
+    /// - If `ownerRole != paidBy`, the other partner used an AU card / was paid for (`.paidForPartner`, 100% owed back to `paidBy`).
+    public static func soloSplitMode(forOwner ownerRole: PartnerRole, paidBy: PartnerRole) -> SplitMode {
+        ownerRole == paidBy ? .personal : .paidForPartner
+    }
+
     /// Computes exact partner shares and settle-up debt impact for a single transaction.
     public static func computeSplit(
         for transaction: Transaction,

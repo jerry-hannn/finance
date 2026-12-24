@@ -427,54 +427,17 @@ struct OnboardingView: View {
                     mode: .even,
                     icon: "equal.circle",
                     title: "50 / 50 Split",
-                    subtitle: "Split shared purchases evenly down the middle. Swipe left for 50/50, right for Solo.",
+                    subtitle: "Split shared purchases evenly. Swipe up for 50/50, right for yourself, or left for your partner.",
                     badge: "Recommended"
                 )
 
                 splitOptionCard(
-                    mode: .incomeProportional,
-                    icon: "percent",
-                    title: "Income-Based Fair Split",
-                    subtitle: "Automatically prorate shared bills based on each partner's monthly take-home pay.",
+                    mode: .personal,
+                    icon: "person.circle",
+                    title: "Solo by Default",
+                    subtitle: "Keep expenses personal unless you swipe up for 50/50, left for your partner, or tap Custom.",
                     badge: nil
                 )
-            }
-
-            if chosenSplitMode == .incomeProportional {
-                VStack(alignment: .leading, spacing: 14) {
-                    SectionLabel("Monthly Take-Home Pay (After Tax)")
-
-                    HStack(spacing: 12) {
-                        labeledCurrencyField(label: cleanNameA.uppercased(), placeholder: "5500", text: $partnerAIncome)
-                        labeledCurrencyField(label: cleanNameB.uppercased(), placeholder: "4500", text: $partnerBIncome)
-                    }
-
-                    // Live visual ratio bar
-                    VStack(spacing: 6) {
-                        HStack {
-                            Text("\(cleanNameA) \(previewRatioA)%")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(DuetTheme.mint)
-                            Spacer()
-                            Text("\(cleanNameB) \(100 - previewRatioA)%")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(DuetTheme.lilac)
-                        }
-
-                        GeometryReader { geo in
-                            HStack(spacing: 2) {
-                                Capsule()
-                                    .fill(DuetTheme.mint)
-                                    .frame(width: max(12, geo.size.width * (Double(previewRatioA) / 100.0)))
-                                Capsule()
-                                    .fill(DuetTheme.lilac)
-                            }
-                        }
-                        .frame(height: 6)
-                    }
-                }
-                .duetCard()
-                .transition(.opacity.combined(with: .move(edge: .top)))
             }
 
             primaryContinueButton(title: "Continue", disabled: false) {

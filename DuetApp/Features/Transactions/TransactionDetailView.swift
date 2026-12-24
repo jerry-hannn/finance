@@ -174,7 +174,7 @@ struct TransactionDetailView: View {
                 SectionLabel("Split Breakdown")
                 Spacer()
                 Menu {
-                    ForEach([SplitMode.even, .incomeProportional, .customPercentage, .personal, .treat, .paidForPartner]) { mode in
+                    ForEach([SplitMode.even, .customPercentage, .exactAmounts, .personal, .paidForPartner, .treat]) { mode in
                         Button {
                             tx.split.mode = mode
                             model.updateTransaction(tx)

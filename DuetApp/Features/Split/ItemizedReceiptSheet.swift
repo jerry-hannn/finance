@@ -157,7 +157,7 @@ struct ItemizedReceiptSheet: View {
             }
 
             HStack(spacing: 6) {
-                ForEach(ItemAssignment.allCases) { option in
+                ForEach(ItemAssignment.allCases.filter { $0 != .sharedFair }) { option in
                     let selected = newItemAssignment == option
                     Button {
                         newItemAssignment = option
@@ -197,7 +197,7 @@ struct ItemizedReceiptSheet: View {
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(DuetTheme.textPrimary)
                         Menu {
-                            ForEach(ItemAssignment.allCases) { opt in
+                            ForEach(ItemAssignment.allCases.filter { $0 != .sharedFair }) { opt in
                                 Button(opt.displayName(for: profile)) {
                                     item.assignment = opt
                                 }

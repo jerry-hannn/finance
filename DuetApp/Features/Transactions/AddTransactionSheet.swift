@@ -284,7 +284,7 @@ struct AddTransactionSheet: View {
                         .foregroundStyle(DuetTheme.textPrimary)
                     Text(setSplitNow
                          ? "Expense will be marked sorted immediately"
-                         : "Goes to your Swipe queue for 50/50 or Solo")
+                         : "Goes to your Swipe deck (left: partner · up: 50/50 · right: myself)")
                         .font(.caption2)
                         .foregroundStyle(DuetTheme.textSecondary)
                 }
@@ -298,7 +298,7 @@ struct AddTransactionSheet: View {
                 Divider().overlay(DuetTheme.separator)
 
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 8)], spacing: 8) {
-                    ForEach(SplitMode.allCases) { mode in
+                    ForEach(SplitMode.allCases.filter { $0 != .incomeProportional }) { mode in
                         let selected = splitMode == mode
                         Button {
                             withAnimation(.easeInOut(duration: 0.18)) {

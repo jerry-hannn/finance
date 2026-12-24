@@ -46,8 +46,6 @@ struct SplitHubView: View {
                 VStack(spacing: 14) {
                     heroBalanceCard
 
-                    fairSplitRatioRow
-
                     quickActionsRow
 
                     Picker("Filter", selection: $filterMode) {
@@ -195,26 +193,6 @@ struct SplitHubView: View {
             }
         }
         .duetCard(padding: 18)
-    }
-
-    // MARK: - Fair Split Ratio Info
-
-    private var fairSplitRatioRow: some View {
-        let pctA = Int((model.profile.partnerAIncomeRatio * 100).rounded())
-        let pctB = 100 - pctA
-        return HStack(spacing: 12) {
-            SymbolBadge(systemName: "percent", tint: DuetTheme.cyan, size: 34)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Fair Split · \(model.profile.partnerA.name) \(pctA)% / \(model.profile.partnerB.name) \(pctB)%")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(DuetTheme.textPrimary)
-                Text("Prorated automatically from monthly take-home income")
-                    .font(.caption2)
-                    .foregroundStyle(DuetTheme.textSecondary)
-            }
-            Spacer()
-        }
-        .duetCard(padding: 12)
     }
 
     // MARK: - Quick Actions

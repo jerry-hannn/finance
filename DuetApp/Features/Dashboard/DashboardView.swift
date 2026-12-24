@@ -176,7 +176,7 @@ struct DashboardView: View {
                             Text("Swipe to sort \(unreviewed) expense\(unreviewed == 1 ? "" : "s")")
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(DuetTheme.textPrimary)
-                            Text("Left for 50/50 · Right for solo")
+                            Text("Left: partner · Up: 50/50 · Right: myself")
                                 .font(.caption)
                                 .foregroundStyle(DuetTheme.textSecondary)
                         }
