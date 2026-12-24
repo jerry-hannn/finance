@@ -865,7 +865,7 @@ final class PhaseTwoPlaidTests: XCTestCase {
         )
         let oldBiltPayment = Transaction(
             date: DateHelpers.date(year: 2026, month: 12, day: 12),
-            merchant: "BILT CARD PAYMENT",
+            merchant: "DIRECT DEBIT BILT CARD PMT",
             amount: 1100,
             kind: .expense,
             categoryId: DefaultCategories.rentId,
