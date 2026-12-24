@@ -26,7 +26,7 @@ final class PhaseOneEngineTests: XCTestCase {
 
         let chasePayment = store.data.transactions.first { $0.merchant.contains("CHASE") }
         XCTAssertEqual(chasePayment?.kind, .transfer)
-        XCTAssertEqual(chasePayment?.categoryId, DefaultCategories.transferId)
+        XCTAssertEqual(chasePayment?.categoryId, DefaultCategories.creditCardPaymentId)
         XCTAssertEqual(chasePayment?.isReviewed, true)
 
         let tj = store.data.transactions.first { $0.merchant == "Trader Joe's" }

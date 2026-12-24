@@ -126,7 +126,10 @@ struct AccountDetailView: View {
                                         Text(model.displayMerchant(for: tx))
                                             .font(.subheadline.weight(.medium))
                                             .foregroundStyle(masked ? DuetTheme.textSecondary : DuetTheme.textPrimary)
-                                        Text(tx.date.formatted(date: .abbreviated, time: .omitted))
+                                            .lineLimit(1)
+                                        Text(masked
+                                             ? tx.date.formatted(date: .abbreviated, time: .omitted)
+                                             : "\(tx.date.formatted(date: .abbreviated, time: .omitted)) · \(cat.name)")
                                             .font(.caption2)
                                             .foregroundStyle(DuetTheme.textMuted)
                                     }
@@ -136,7 +139,10 @@ struct AccountDetailView: View {
                                          : model.formatCurrency(tx.amount))
                                         .font(.subheadline.weight(.semibold))
                                         .monospacedDigit()
-                                        .foregroundStyle(tx.kind == .income ? DuetTheme.mint : DuetTheme.textPrimary)
+                                        .foregroundStyle(
+                                            tx.kind == .income ? DuetTheme.mint
+                                                : (tx.kind == .transfer ? DuetTheme.textSecondary : DuetTheme.textPrimary)
+                                        )
                                 }
                             }
                         }

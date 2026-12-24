@@ -38,6 +38,9 @@ struct CashflowSectionView: View {
                 HStack(spacing: 10) {
                     cashflowPill(label: "Income", value: model.formatWhole(cf.income), color: DuetTheme.mint)
                     cashflowPill(label: "Spending", value: model.formatWhole(cf.spending), color: DuetTheme.coral)
+                    if cf.invested > 0 {
+                        cashflowPill(label: "Invested", value: model.formatWhole(cf.invested), color: DuetTheme.cyan)
+                    }
                 }
             }
             .duetCard()

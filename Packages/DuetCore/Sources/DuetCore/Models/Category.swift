@@ -60,13 +60,17 @@ public enum DefaultCategories {
     public static let paycheckId = UUID(uuidString: "11111111-1111-1111-1111-111111111013")!
     public static let sideHustleId = UUID(uuidString: "11111111-1111-1111-1111-111111111014")!
     public static let transferId = UUID(uuidString: "11111111-1111-1111-1111-111111111015")!
+    public static let investmentsId = UUID(uuidString: "11111111-1111-1111-1111-111111111016")!
+    public static let creditCardPaymentId = UUID(uuidString: "11111111-1111-1111-1111-111111111017")!
+    public static let otherId = UUID(uuidString: "11111111-1111-1111-1111-111111111018")!
 
     public static let availableSymbolIcons: [String] = [
         "house.fill", "bolt.fill", "cart.fill", "fork.knife",
         "cup.and.saucer.fill", "wineglass.fill", "repeat", "tram.fill",
         "bag.fill", "figure.run", "airplane", "sofa.fill",
         "pawprint.fill", "music.note", "ticket.fill", "gift.fill",
-        "book.fill", "car.fill", "heart.fill", "tag.fill"
+        "book.fill", "car.fill", "heart.fill", "tag.fill",
+        "chart.line.uptrend.xyaxis", "creditcard.fill"
     ]
 
     public static let all: [FinanceCategory] = [
@@ -82,8 +86,11 @@ public enum DefaultCategories {
         FinanceCategory(id: wellnessId, name: "Fitness & Health", iconName: "figure.run", colorHex: "#2DD4BF", group: .personal, defaultSplitMode: .personal),
         FinanceCategory(id: travelId, name: "Travel", iconName: "airplane", colorHex: "#93C5FD", group: .travel, defaultSplitMode: .even),
         FinanceCategory(id: homeId, name: "Home & Goods", iconName: "sofa.fill", colorHex: "#A3E635", group: .essentials, defaultSplitMode: .even),
+        FinanceCategory(id: otherId, name: "Other", iconName: "tag.fill", colorHex: "#A1A1AA", group: .personal, defaultSplitMode: .personal),
         FinanceCategory(id: paycheckId, name: "Paycheck", iconName: "arrow.down.circle.fill", colorHex: "#34D399", group: .income, isIncome: true, isExcludedFromBudget: true),
         FinanceCategory(id: sideHustleId, name: "Bonus & Other", iconName: "briefcase.fill", colorHex: "#4ADE80", group: .income, isIncome: true, isExcludedFromBudget: true),
+        FinanceCategory(id: investmentsId, name: "Investments", iconName: "chart.line.uptrend.xyaxis", colorHex: "#38BDF8", group: .transfers, isExcludedFromBudget: true),
+        FinanceCategory(id: creditCardPaymentId, name: "Credit Card Payment", iconName: "creditcard.fill", colorHex: "#9CA3AF", group: .transfers, isExcludedFromBudget: true),
         FinanceCategory(id: transferId, name: "Transfer", iconName: "arrow.left.arrow.right", colorHex: "#9CA3AF", group: .transfers, isExcludedFromBudget: true)
     ]
 }

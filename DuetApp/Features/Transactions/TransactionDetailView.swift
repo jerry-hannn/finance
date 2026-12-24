@@ -137,7 +137,10 @@ struct TransactionDetailView: View {
                 .font(.system(size: 34, weight: .bold))
                 .tracking(-0.6)
                 .monospacedDigit()
-                .foregroundStyle(tx.kind == .income ? DuetTheme.mint : DuetTheme.textPrimary)
+                .foregroundStyle(
+                    tx.kind == .income ? DuetTheme.mint
+                        : (tx.kind == .transfer ? DuetTheme.textSecondary : DuetTheme.textPrimary)
+                )
             HStack(spacing: 8) {
                 PartnerChip(partner: payer, compact: true)
                 Text("·").foregroundStyle(DuetTheme.textMuted)
@@ -146,7 +149,19 @@ struct TransactionDetailView: View {
                     .foregroundStyle(DuetTheme.textSecondary)
                 if tx.kind == .expense {
                     SplitModeBadge(mode: tx.split.mode)
+                } else if tx.kind == .transfer {
+                    Text(cat.name)
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(Color(hex: cat.colorHex))
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2.5)
+                        .background(Capsule().fill(Color(hex: cat.colorHex).opacity(0.14)))
                 }
+            }
+            if tx.kind == .transfer || cat.isExcludedFromBudget && !cat.isIncome {
+                Text("Excluded from monthly spending & budgets")
+                    .font(.caption2)
+                    .foregroundStyle(DuetTheme.textMuted)
             }
         }
         .frame(maxWidth: .infinity)
@@ -299,6 +314,38 @@ struct TransactionDetailView: View {
     private var detailsEditCard: some View {
         VStack(spacing: 12) {
             HStack {
+                Text("Type")
+                    .font(.subheadline)
+                    .foregroundStyle(DuetTheme.textSecondary)
+                Spacer()
+                Picker("Type", selection: $tx.kind) {
+                    ForEach(TransactionKind.allCases) { k in
+                        Text(k.displayName).tag(k)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .frame(maxWidth: 220)
+                .onChange(of: tx.kind) { _, newKind in
+                    let currentCat = model.category(for: tx.categoryId)
+                    if newKind == .transfer {
+                        if currentCat.group != .transfers {
+                            tx.categoryId = DefaultCategories.transferId
+                        }
+                        tx.isReviewed = true
+                    } else if newKind == .income {
+                        if !currentCat.isIncome {
+                            tx.categoryId = DefaultCategories.paycheckId
+                        }
+                        tx.isReviewed = true
+                    } else if currentCat.isIncome || currentCat.group == .transfers {
+                        tx.categoryId = DefaultCategories.otherId
+                    }
+                }
+            }
+
+            Divider().overlay(DuetTheme.separator)
+
+            HStack {
                 Text("Category")
                     .font(.subheadline)
                     .foregroundStyle(DuetTheme.textSecondary)
@@ -309,6 +356,18 @@ struct TransactionDetailView: View {
                     }
                 }
                 .tint(DuetTheme.textPrimary)
+                .onChange(of: tx.categoryId) { _, newCatId in
+                    let selectedCat = model.category(for: newCatId)
+                    if selectedCat.isIncome {
+                        tx.kind = .income
+                        tx.isReviewed = true
+                    } else if selectedCat.group == .transfers || selectedCat.isExcludedFromBudget {
+                        tx.kind = .transfer
+                        tx.isReviewed = true
+                    } else if tx.kind != .expense {
+                        tx.kind = .expense
+                    }
+                }
             }
 
             Divider().overlay(DuetTheme.separator)

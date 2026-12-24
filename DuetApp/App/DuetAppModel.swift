@@ -29,8 +29,14 @@ public final class DuetAppModel {
     public var profile: CoupleProfile { data.profile }
 
     public var unreviewedTransactions: [Transaction] {
-        data.transactions
-            .filter { !$0.isReviewed && $0.kind == .expense && !data.profile.isTransactionMaskedForActiveViewer($0) }
+        let excludedIds = Set(data.categories.filter(\.isExcludedFromBudget).map(\.id))
+        return data.transactions
+            .filter {
+                !$0.isReviewed
+                    && $0.kind == .expense
+                    && !excludedIds.contains($0.categoryId)
+                    && !data.profile.isTransactionMaskedForActiveViewer($0)
+            }
             .sorted { $0.date > $1.date }
     }
 

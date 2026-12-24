@@ -19,29 +19,41 @@ struct TransactionsView: View {
         case shared = "Shared"
         case solo = "Solo"
         case income = "Income"
+        case transfers = "Transfers"
         var id: String { rawValue }
     }
 
     private var filteredTransactions: [DuetCore.Transaction] {
         model.data.transactions.filter { tx in
-            if model.activeLens == .partnerA && tx.kind == .expense {
-                let split = model.computedSplit(for: tx)
-                if split.partnerAShare == 0 && tx.paidBy != .partnerA { return false }
-            } else if model.activeLens == .partnerB && tx.kind == .expense {
-                let split = model.computedSplit(for: tx)
-                if split.partnerBShare == 0 && tx.paidBy != .partnerB { return false }
+            if model.activeLens == .partnerA {
+                if tx.kind == .expense {
+                    let split = model.computedSplit(for: tx)
+                    if split.partnerAShare == 0 && tx.paidBy != .partnerA { return false }
+                } else if tx.paidBy != .partnerA {
+                    return false
+                }
+            } else if model.activeLens == .partnerB {
+                if tx.kind == .expense {
+                    let split = model.computedSplit(for: tx)
+                    if split.partnerBShare == 0 && tx.paidBy != .partnerB { return false }
+                } else if tx.paidBy != .partnerB {
+                    return false
+                }
             }
 
             switch selectedFilter {
             case .all: break
             case .unreviewed:
-                if tx.isReviewed || tx.kind != .expense || model.isMasked(tx) { return false }
+                let catExcluded = model.category(for: tx.categoryId).isExcludedFromBudget
+                if tx.isReviewed || tx.kind != .expense || catExcluded || model.isMasked(tx) { return false }
             case .shared:
                 if tx.kind != .expense || !tx.split.mode.isSharedExperience { return false }
             case .solo:
                 if tx.kind != .expense || tx.split.mode != .personal { return false }
             case .income:
                 if tx.kind != .income { return false }
+            case .transfers:
+                if tx.kind != .transfer { return false }
             }
 
             if !searchText.trimmingCharacters(in: .whitespaces).isEmpty {
@@ -120,7 +132,7 @@ struct TransactionsView: View {
                 .background(DuetTheme.canvas)
 
                 List {
-                    if !model.unreviewedTransactions.isEmpty && selectedFilter != .income {
+                    if !model.unreviewedTransactions.isEmpty && selectedFilter != .income && selectedFilter != .transfers {
                         Section {
                             Button {
                                 showReviewQueue = true
@@ -244,7 +256,7 @@ struct TransactionsView: View {
         let masked = model.isMasked(tx)
         let cat = model.category(for: tx.categoryId)
         let payer = model.profile.partner(for: tx.paidBy)
-        let displayedAmount = model.effectiveAmount(for: tx)
+        let displayedAmount = tx.kind == .transfer ? tx.amount : model.effectiveAmount(for: tx)
 
         return HStack(spacing: 12) {
             ZStack(alignment: .topTrailing) {
@@ -252,7 +264,7 @@ struct TransactionsView: View {
                     SymbolBadge(systemName: "lock.fill", tint: DuetTheme.textSecondary, size: 38)
                 } else {
                     CategoryBadge(category: cat, size: 38)
-                    if !tx.isReviewed && tx.kind == .expense {
+                    if !tx.isReviewed && tx.kind == .expense && !cat.isExcludedFromBudget {
                         Circle()
                             .fill(DuetTheme.amber)
                             .frame(width: 7, height: 7)
@@ -287,6 +299,13 @@ struct TransactionsView: View {
                             .background(Capsule().fill(DuetTheme.surfaceElevated))
                     } else if tx.kind == .expense {
                         SplitModeBadge(mode: tx.split.mode)
+                    } else if tx.kind == .transfer {
+                        Text(cat.name)
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(Color(hex: cat.colorHex))
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2.5)
+                            .background(Capsule().fill(Color(hex: cat.colorHex).opacity(0.14)))
                     }
                 }
             }
@@ -299,7 +318,10 @@ struct TransactionsView: View {
                      : model.formatCurrency(displayedAmount))
                     .font(.subheadline.weight(.semibold))
                     .monospacedDigit()
-                    .foregroundStyle(tx.kind == .income ? DuetTheme.mint : DuetTheme.textPrimary)
+                    .foregroundStyle(
+                        tx.kind == .income ? DuetTheme.mint
+                            : (tx.kind == .transfer ? DuetTheme.textSecondary : DuetTheme.textPrimary)
+                    )
 
                 if model.activeLens != .ours && tx.kind == .expense && displayedAmount != tx.amount {
                     Text("of \(model.formatCurrency(tx.amount))")

@@ -37,6 +37,8 @@ public struct CashflowSummary: Identifiable, Equatable, Sendable {
     public let month: MonthKey
     public let income: Decimal
     public let spending: Decimal
+    /// Contributions categorized under Investments (tracked separately, never counted as monthly spending).
+    public let invested: Decimal
     public var netSavings: Decimal { income - spending }
     public var savingsRatePercent: Double {
         guard income > 0 else { return 0 }
@@ -45,10 +47,11 @@ public struct CashflowSummary: Identifiable, Equatable, Sendable {
         return (net / inc) * 100.0
     }
 
-    public init(month: MonthKey, income: Decimal, spending: Decimal) {
+    public init(month: MonthKey, income: Decimal, spending: Decimal, invested: Decimal = 0) {
         self.month = month
         self.income = CurrencyFormatter.roundCents(income)
         self.spending = CurrencyFormatter.roundCents(spending)
+        self.invested = CurrencyFormatter.roundCents(invested)
     }
 }
 
@@ -220,10 +223,29 @@ public enum FinanceAnalyticsEngine {
         calendar: Calendar = .current
     ) -> CashflowSummary {
         let excludedCategoryIds = Set(categories.filter { $0.isExcludedFromBudget && !$0.isIncome }.map(\.id))
+        let investmentCategoryIds = Set(
+            categories.filter { $0.id == DefaultCategories.investmentsId }.map(\.id)
+        ).union([DefaultCategories.investmentsId])
+
         var income: Decimal = 0
         var spending: Decimal = 0
+        var invested: Decimal = 0
 
         for tx in transactions where DateHelpers.isSameMonth(tx.date, month: month, calendar: calendar) {
+            if investmentCategoryIds.contains(tx.categoryId) {
+                let belongsToLens: Bool = {
+                    switch lens {
+                    case .ours: return true
+                    case .partnerA: return tx.paidBy == .partnerA
+                    case .partnerB: return tx.paidBy == .partnerB
+                    }
+                }()
+                if belongsToLens {
+                    invested += CurrencyFormatter.roundCents(tx.amount)
+                }
+                continue
+            }
+
             if tx.kind == .income {
                 income += SplitEngine.effectiveAmount(for: tx, lens: lens, profile: profile)
             } else if tx.kind == .expense && !excludedCategoryIds.contains(tx.categoryId) {
@@ -231,7 +253,7 @@ public enum FinanceAnalyticsEngine {
             }
         }
 
-        return CashflowSummary(month: month, income: income, spending: spending)
+        return CashflowSummary(month: month, income: income, spending: spending, invested: invested)
     }
 
     /// Computes multi-month cashflow history (e.g., last 6 months).

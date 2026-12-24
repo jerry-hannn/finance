@@ -36,34 +36,219 @@ public enum TransactionIngestionEngine {
         "chase credit crd",
         "chase card srvcs",
         "jpmorgan chase epay",
+        "chase epay",
+        "chase card payment",
+        "chase credit card",
         "american express ach",
+        "american express epayment",
         "amex epayment",
         "amex autopay",
-        "bilt rewards payment",
-        "bilt protect",
-        "cardless payment",
+        "amex payment",
+        "amex pmt",
+        "bilt card",
+        "bilt mastercard",
+        "bilt rewards",
+        "bilt payment",
+        "bilt autopay",
+        "bilt epay",
+        "bilt pmt",
+        "bilt technologies",
+        "bps*bilt",
+        "cardless",
+        "wells fargo card",
+        "wellsfargo card",
+        "wf credit card",
+        "wells fargo bilt",
         "capital one mobile pmt",
         "capital one online pmt",
         "capital one crcardpmt",
+        "capital one card",
+        "capital one autopay",
+        "capital one payment",
         "bank of america bill pay",
         "bank of america credit card",
+        "bank of america card",
+        "bank of america epay",
+        "bank of america autopay",
+        "boa credit card",
+        "bofa credit card",
+        "citi autopay",
+        "citi card online",
+        "discover e-payment",
+        "apple card gsbank payment",
+        "gsbank payment",
+        "credit card payment",
+        "credit crd epay",
+        "crcardpmt",
         "online payment thank you",
+        "automatic payment - thank you",
+        "mobile payment - thank you",
         "autopay payment",
         "payment thank you",
         "payment received - thank you",
         "electronic payment received"
     ]
 
+    // MARK: - Brokerage & Investment Transfer Patterns (excluded from monthly spending)
+    private static let investmentTransferPatterns: [String] = [
+        "robinhood",
+        "vanguard",
+        "charles schwab",
+        "schwab brokerage",
+        "schwab one",
+        "wealthfront",
+        "betterment",
+        "coinbase",
+        "e*trade",
+        "etrade",
+        "webull",
+        "interactive brokers",
+        "ibkr",
+        "m1 finance",
+        "acorns",
+        "sofi invest",
+        "sofi securities",
+        "public.com",
+        "public holdings",
+        "treasurydirect",
+        "treasury direct",
+        "fidelity brokerage",
+        "fidelity ira",
+        "fidelity roth",
+        "fidelity 401",
+        "fidelity invest",
+        "roth ira",
+        "ira contribution",
+        "401k contribution",
+        "kraken",
+        "gemini trust",
+        "empower retirement",
+        "tiaa",
+        "t. rowe price"
+    ]
+
+    // MARK: - Internal / Savings Bank Transfer Patterns
+    private static let bankTransferPatterns: [String] = [
+        "internal transfer",
+        "online transfer",
+        "account transfer",
+        "transfer to savings",
+        "transfer from savings",
+        "transfer to checking",
+        "transfer from checking",
+        "hysa transfer"
+    ]
+
+    private static func containsWholeWord(_ word: String, in text: String) -> Bool {
+        let tokens = text.lowercased()
+            .components(separatedBy: CharacterSet.alphanumerics.inverted)
+            .filter { !$0.isEmpty }
+        return tokens.contains(word.lowercased())
+    }
+
+    /// Combines merchant and bank description notes while ignoring Apple Pay wallet card labels
+    /// (e.g. "Apple Pay (Bilt Mastercard)") so card-name notes never trigger bill-payment rules.
+    private static func descriptionForClassification(merchant: String, notes: String) -> String {
+        let trimmedNotes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmedNotes.lowercased().hasPrefix("apple pay") {
+            return merchant.lowercased()
+        }
+        return "\(merchant) \(trimmedNotes)".lowercased()
+    }
+
     /// Returns true if the merchant description represents Fidelity CMA SPAXX/core sweep noise.
     public static func isFidelityCMASweepNoise(merchant: String, notes: String = "") -> Bool {
-        let combined = "\(merchant) \(notes)".lowercased()
+        let combined = descriptionForClassification(merchant: merchant, notes: notes)
         return fidelityNoisePatterns.contains { combined.contains($0) }
     }
 
-    /// Returns true if the merchant description is a credit card autopay/payment transfer.
-    public static func isCreditCardPayment(merchant: String, notes: String = "") -> Bool {
-        let combined = "\(merchant) \(notes)".lowercased()
-        return creditCardPaymentPatterns.contains { combined.contains($0) }
+    /// Returns true if the transaction represents a credit card bill payment (either CMA outflow
+    /// or the matching payment credit on the card account), never an apartment rent charge or card purchase.
+    public static func isCreditCardPayment(
+        merchant: String,
+        notes: String = "",
+        plaidPrimary: String? = nil,
+        plaidDetailed: String? = nil,
+        accountType: AccountType? = nil,
+        rawKind: TransactionKind? = nil
+    ) -> Bool {
+        let det = (plaidDetailed ?? "").uppercased()
+        let pri = (plaidPrimary ?? "").uppercased()
+        if det == "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT" || det.contains("CREDIT_CARD_PAYMENT") {
+            return true
+        }
+
+        // Purchases charged ON a credit card are expenses, never credit card bill payments.
+        if accountType == .creditCard && rawKind == .expense {
+            return false
+        }
+
+        let combined = descriptionForClassification(merchant: merchant, notes: notes)
+
+        // Explicit Bilt rent / BiltProtect debit charges are real housing rent, not card bill payments.
+        if combined.contains("bilt rent") || combined.contains("biltprotect") || combined.contains("bilt protect") {
+            return false
+        }
+
+        if creditCardPaymentPatterns.contains(where: { combined.contains($0) }) {
+            return true
+        }
+
+        // Bare "Bilt" ACH debits (e.g. "Bilt", "DIRECT DEBIT BILT") without "rent" are Bilt card bill payments.
+        if containsWholeWord("bilt", in: combined) && !combined.contains("rent") {
+            return true
+        }
+
+        // On a credit card account, incoming credits labeled payment/autopay/Fidelity/ACH are card payments, not income.
+        if accountType == .creditCard && rawKind == .income {
+            let cardCreditHints = [
+                "payment", "autopay", "pmt", "epay", "thank you",
+                "fidelity", "ach", "bill pay", "directpay"
+            ]
+            if pri == "LOAN_PAYMENTS" || pri == "TRANSFER_IN" || cardCreditHints.contains(where: { combined.contains($0) }) {
+                return true
+            }
+        }
+
+        return false
+    }
+
+    /// Returns true if the transaction represents a transfer to/from an investment or brokerage account
+    /// (e.g. Robinhood, Vanguard, Schwab, IRA) that should be categorized under Investments and excluded from monthly spending.
+    public static func isInvestmentTransfer(
+        merchant: String,
+        notes: String = "",
+        plaidPrimary: String? = nil,
+        plaidDetailed: String? = nil,
+        accountType: AccountType? = nil
+    ) -> Bool {
+        let det = (plaidDetailed ?? "").uppercased()
+        if det.contains("INVESTMENT_AND_RETIREMENT") || det.contains("INVESTMENT") || det.contains("BROKERAGE") {
+            return true
+        }
+        if accountType == .creditCard {
+            return false
+        }
+        let combined = descriptionForClassification(merchant: merchant, notes: notes)
+        return investmentTransferPatterns.contains { combined.contains($0) }
+    }
+
+    /// Returns true if the transaction represents a bank-to-bank or savings account transfer (never Venmo/Zelle P2P spend).
+    public static func isBankTransfer(
+        merchant: String,
+        notes: String = "",
+        plaidPrimary: String? = nil,
+        plaidDetailed: String? = nil
+    ) -> Bool {
+        let det = (plaidDetailed ?? "").uppercased()
+        if det == "TRANSFER_OUT_ACCOUNT_TRANSFER"
+            || det == "TRANSFER_IN_ACCOUNT_TRANSFER"
+            || det == "TRANSFER_OUT_SAVINGS"
+            || det == "TRANSFER_IN_SAVINGS" {
+            return true
+        }
+        let combined = descriptionForClassification(merchant: merchant, notes: notes)
+        return bankTransferPatterns.contains { combined.contains($0) }
     }
 
     /// Best-effort fuzzy match from a Wallet card name (e.g. "Sapphire Preferred", "Bilt", "Amex Gold")
@@ -131,13 +316,31 @@ public enum TransactionIngestionEngine {
                 ?? DefaultCategories.paycheckId
         }
         if kind == .transfer {
+            if isCreditCardPayment(merchant: merchant) {
+                return categories.first(where: { $0.id == DefaultCategories.creditCardPaymentId })?.id
+                    ?? DefaultCategories.transferId
+            }
+            if isInvestmentTransfer(merchant: merchant) {
+                return categories.first(where: { $0.id == DefaultCategories.investmentsId })?.id
+                    ?? DefaultCategories.transferId
+            }
             return categories.first(where: { $0.id == DefaultCategories.transferId })?.id
                 ?? DefaultCategories.transferId
         }
 
         let m = merchant.lowercased()
+
+        if isInvestmentTransfer(merchant: m) {
+            return categories.first(where: { $0.id == DefaultCategories.investmentsId })?.id
+                ?? DefaultCategories.investmentsId
+        }
+        if isCreditCardPayment(merchant: m) {
+            return categories.first(where: { $0.id == DefaultCategories.creditCardPaymentId })?.id
+                ?? DefaultCategories.creditCardPaymentId
+        }
+
         let rules: [(keywords: [String], catId: UUID)] = [
-            (["trader joe", "whole foods", "erewhon", "wegmans", "safeway", "kroger", "aldi", "costco", "h mart", "instacart", "market"], DefaultCategories.groceriesId),
+            (["trader joe", "whole foods", "erewhon", "wegmans", "safeway", "kroger", "aldi", "costco", "h mart", "instacart", "grocery", "supermarket", "sprouts"], DefaultCategories.groceriesId),
             (["blue bottle", "starbucks", "maru", "blank street", "la colombe", "philz", "peet", "coffee", "matcha", "cafe", "bakery", "boba"], DefaultCategories.coffeeId),
             (["sweetgreen", "cava", "chipotle", "ramen", "sushi", "pizza", "taco", "doordash", "ubereats", "grubhub", "restaurant", "grill", "kitchen", "thai", "noodle", "burger"], DefaultCategories.diningId),
             (["uber", "lyft", "mta", "metro", "bart", "waymo", "shell", "chevron", "exxon", "parking", "transit", "lime"], DefaultCategories.transitId),
@@ -145,7 +348,7 @@ public enum TransactionIngestionEngine {
             (["equinox", "classpass", "soulcycle", "barry", "pilates", "gym", "cvs", "walgreens", "pharmacy", "sephora"], DefaultCategories.wellnessId),
             (["delta", "united", "american air", "jetblue", "southwest", "airbnb", "marriott", "hilton", "hyatt", "expedia", "hotel", "airline"], DefaultCategories.travelId),
             (["coned", "pge", "pg&e", "verizon", "att", "t-mobile", "comcast", "xfinity", "spectrum", "electric", "water", "utility"], DefaultCategories.utilitiesId),
-            (["avalon", "rent", "bilt", "equity residential", "greystar", "bozzuto", "lease"], DefaultCategories.rentId),
+            (["avalon", "bilt rent", "biltprotect", "bilt protect", "rentcafe", "equity residential", "greystar", "bozzuto", "appfolio", "realpage", "yardi", "rent", "lease", "mortgage"], DefaultCategories.rentId),
             (["ikea", "cb2", "west elm", "crate & barrel", "home depot", "target", "wayfair"], DefaultCategories.homeId),
             (["uniqlo", "zara", "nike", "lululemon", "aritzia", "nordstrom", "amazon", "apple store", "j.crew"], DefaultCategories.shoppingId)
         ]
@@ -158,10 +361,11 @@ public enum TransactionIngestionEngine {
             }
         }
 
-        return DefaultCategories.diningId
+        return categories.first(where: { $0.id == DefaultCategories.otherId })?.id
+            ?? DefaultCategories.otherId
     }
 
-    /// Evaluates an incoming transaction against Fidelity CMA noise filters, CC payment transfer detection,
+    /// Evaluates an incoming transaction against Fidelity CMA noise filters, CC payment & investment transfer detection,
     /// existing duplicate matching (e.g. Apple Pay tap + posted bank charge), and user merchant rules.
     public static func evaluateIncoming(
         date: Date,
@@ -173,6 +377,9 @@ public enum TransactionIngestionEngine {
         explicitCategoryId: UUID? = nil,
         explicitSplit: SplitConfiguration? = nil,
         notes: String = "",
+        plaidPrimary: String? = nil,
+        plaidDetailed: String? = nil,
+        accountType: AccountType? = nil,
         existingTransactions: [Transaction],
         categories: [FinanceCategory],
         rules: [TransactionRule],
@@ -186,12 +393,45 @@ public enum TransactionIngestionEngine {
             return .ignoredNoise(reason: "Fidelity CMA core sweep")
         }
 
-        // 2. Auto-classify credit card bill payments as transfers so they never double-count
+        // 2. Auto-classify credit card payments, investment contributions, and internal bank transfers
+        //    as `.transfer` so they never double-count as monthly spending or income.
         var resolvedKind = kind
         var resolvedReviewed = false
-        if isCreditCardPayment(merchant: cleanMerchant, notes: notes) {
+        var forcedTransferCategoryId: UUID? = nil
+
+        if isCreditCardPayment(
+            merchant: cleanMerchant,
+            notes: notes,
+            plaidPrimary: plaidPrimary,
+            plaidDetailed: plaidDetailed,
+            accountType: accountType,
+            rawKind: kind
+        ) {
             resolvedKind = .transfer
             resolvedReviewed = true
+            forcedTransferCategoryId = categories.first(where: { $0.id == DefaultCategories.creditCardPaymentId })?.id
+                ?? DefaultCategories.creditCardPaymentId
+        } else if isInvestmentTransfer(
+            merchant: cleanMerchant,
+            notes: notes,
+            plaidPrimary: plaidPrimary,
+            plaidDetailed: plaidDetailed,
+            accountType: accountType
+        ) {
+            resolvedKind = .transfer
+            resolvedReviewed = true
+            forcedTransferCategoryId = categories.first(where: { $0.id == DefaultCategories.investmentsId })?.id
+                ?? DefaultCategories.investmentsId
+        } else if isBankTransfer(
+            merchant: cleanMerchant,
+            notes: notes,
+            plaidPrimary: plaidPrimary,
+            plaidDetailed: plaidDetailed
+        ) {
+            resolvedKind = .transfer
+            resolvedReviewed = true
+            forcedTransferCategoryId = categories.first(where: { $0.id == DefaultCategories.transferId })?.id
+                ?? DefaultCategories.transferId
         } else if resolvedKind != .expense {
             resolvedReviewed = true
         }
@@ -211,8 +451,10 @@ public enum TransactionIngestionEngine {
 
         // 4. Category + rules
         let catId: UUID
-        if resolvedKind == .transfer {
-            catId = DefaultCategories.transferId
+        if let forced = forcedTransferCategoryId {
+            catId = forced
+        } else if resolvedKind == .transfer {
+            catId = explicitCategoryId ?? (categories.first(where: { $0.id == DefaultCategories.transferId })?.id ?? DefaultCategories.transferId)
         } else if let explicitCategoryId {
             catId = explicitCategoryId
         } else {
@@ -272,18 +514,46 @@ public enum TransactionIngestionEngine {
             .joined(separator: " ")
     }
 
-    /// Maps Plaid's `personal_finance_category` onto Duet categories, falling back to merchant keyword heuristics.
+    /// Maps Plaid's `personal_finance_category` onto Duet categories, falling back to merchant keyword heuristics
+    /// and finally `Other` (never mislabeling unknown bank activity as Dining Out).
     public static func mapPlaidCategory(
         primary: String?,
         detailed: String?,
         merchant: String,
         kind: TransactionKind,
-        categories: [FinanceCategory]
+        categories: [FinanceCategory],
+        notes: String = "",
+        accountType: AccountType? = nil
     ) -> UUID {
+        if isCreditCardPayment(
+            merchant: merchant,
+            notes: notes,
+            plaidPrimary: primary,
+            plaidDetailed: detailed,
+            accountType: accountType,
+            rawKind: kind
+        ) {
+            return categories.first(where: { $0.id == DefaultCategories.creditCardPaymentId })?.id
+                ?? DefaultCategories.creditCardPaymentId
+        }
+        if isInvestmentTransfer(
+            merchant: merchant,
+            notes: notes,
+            plaidPrimary: primary,
+            plaidDetailed: detailed,
+            accountType: accountType
+        ) {
+            return categories.first(where: { $0.id == DefaultCategories.investmentsId })?.id
+                ?? DefaultCategories.investmentsId
+        }
         if kind == .income {
+            let det = (detailed ?? "").uppercased()
+            if det.contains("INTEREST") || det.contains("DIVIDEND") || det.contains("OTHER") {
+                return categories.first(where: { $0.id == DefaultCategories.sideHustleId })?.id ?? DefaultCategories.paycheckId
+            }
             return categories.first(where: { $0.id == DefaultCategories.paycheckId })?.id ?? DefaultCategories.paycheckId
         }
-        if kind == .transfer {
+        if kind == .transfer || isBankTransfer(merchant: merchant, notes: notes, plaidPrimary: primary, plaidDetailed: detailed) {
             return categories.first(where: { $0.id == DefaultCategories.transferId })?.id ?? DefaultCategories.transferId
         }
 
@@ -303,6 +573,9 @@ public enum TransactionIngestionEngine {
             if pri == "HOME_IMPROVEMENT" { return DefaultCategories.homeId }
             if pri == "GENERAL_MERCHANDISE" { return DefaultCategories.shoppingId }
             if pri == "ENTERTAINMENT" { return DefaultCategories.dateNightId }
+            if pri == "BANK_FEES" || pri == "GOVERNMENT_AND_NON_PROFIT" || pri == "LOAN_PAYMENTS" {
+                return DefaultCategories.otherId
+            }
             return nil
         }()
 

@@ -641,4 +641,277 @@ final class PhaseTwoPlaidTests: XCTestCase {
         XCTAssertEqual(afterResync?.averageCostBasis, 320)
         XCTAssertEqual(afterResync?.unrealizedGain, 2000)
     }
+
+    func testRobinhoodInvestmentsBiltCardPaymentsAndTwoSidedCardDeduplication() {
+        let profile = CoupleProfile(
+            householdName: "Jerry & Alyssa",
+            partnerA: Partner(role: .partnerA, name: "Jerry", initials: "J", accentHex: "#34D399", monthlyNetIncome: 6000),
+            partnerB: Partner(role: .partnerB, name: "Alyssa", initials: "A", accentHex: "#A78BFA", monthlyNetIncome: 5000)
+        )
+        let store = DuetStore(data: DuetWorkspaceData(profile: profile, accounts: [], categories: DefaultCategories.all))
+
+        let feed = PlaidFeedPayload(
+            accounts: [
+                PlaidSyncedAccount(
+                    accountId: "fid_cma",
+                    itemId: "item_fid",
+                    partnerRole: .partnerA,
+                    institutionName: "Fidelity",
+                    name: "Cash Management (Individual - TOD)",
+                    officialName: nil,
+                    mask: "9012",
+                    type: "depository",
+                    subtype: "cash management",
+                    currentBalance: 9000,
+                    availableBalance: 9000,
+                    creditLimit: nil,
+                    isoCurrencyCode: "USD",
+                    updatedAt: "2026-12-23T18:00:00Z"
+                ),
+                PlaidSyncedAccount(
+                    accountId: "bilt_card",
+                    itemId: "item_bilt",
+                    partnerRole: .partnerA,
+                    institutionName: "Bilt",
+                    name: "Bilt Mastercard",
+                    officialName: nil,
+                    mask: "4421",
+                    type: "credit",
+                    subtype: "credit card",
+                    currentBalance: 1200,
+                    availableBalance: 8800,
+                    creditLimit: 10000,
+                    isoCurrencyCode: "USD",
+                    updatedAt: "2026-12-23T18:00:00Z"
+                )
+            ],
+            transactions: [
+                // 1. Paycheck into CMA -> Income ($5,000)
+                PlaidSyncedTransaction(
+                    transactionId: "tx_paycheck",
+                    itemId: "item_fid",
+                    accountId: "fid_cma",
+                    partnerRole: .partnerA,
+                    pendingTransactionId: nil,
+                    date: "2026-12-15",
+                    name: "DIRECT DEPOSIT EMPLOYER",
+                    merchantName: nil,
+                    amount: -5000,
+                    pending: false,
+                    categoryPrimary: "INCOME",
+                    categoryDetailed: "INCOME_WAGES"
+                ),
+                // 2. Robinhood ACH from CMA -> Investments (.transfer), excluded from spending, tracked in Cashflow.invested
+                PlaidSyncedTransaction(
+                    transactionId: "tx_robinhood",
+                    itemId: "item_fid",
+                    accountId: "fid_cma",
+                    partnerRole: .partnerA,
+                    pendingTransactionId: nil,
+                    date: "2026-12-16",
+                    name: "ROBINHOOD FUNDS DEBIT",
+                    merchantName: "Robinhood",
+                    amount: 750,
+                    pending: false,
+                    categoryPrimary: "TRANSFER_OUT",
+                    categoryDetailed: "TRANSFER_OUT_INVESTMENT_AND_RETIREMENT_FUNDS"
+                ),
+                // 3. Bilt credit card payment from CMA -> Credit Card Payment (.transfer), NOT Rent!
+                PlaidSyncedTransaction(
+                    transactionId: "tx_bilt_cma_pmt",
+                    itemId: "item_fid",
+                    accountId: "fid_cma",
+                    partnerRole: .partnerA,
+                    pendingTransactionId: nil,
+                    date: "2026-12-18",
+                    name: "ELECTRONIC FUNDS TRANSFER PAID BILT",
+                    merchantName: "Bilt",
+                    amount: 1200,
+                    pending: false,
+                    categoryPrimary: "LOAN_PAYMENTS",
+                    categoryDetailed: "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT"
+                ),
+                // 4. Matching payment credit on Bilt credit card itself -> Credit Card Payment (.transfer), NOT Income!
+                PlaidSyncedTransaction(
+                    transactionId: "tx_bilt_card_credit",
+                    itemId: "item_bilt",
+                    accountId: "bilt_card",
+                    partnerRole: .partnerA,
+                    pendingTransactionId: nil,
+                    date: "2026-12-18",
+                    name: "ONLINE PAYMENT - THANK YOU FIDELITY",
+                    merchantName: nil,
+                    amount: -1200,
+                    pending: false,
+                    categoryPrimary: "LOAN_PAYMENTS",
+                    categoryDetailed: "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT"
+                ),
+                // 5. Real apartment rent via BiltProtect -> Rent & Housing (.expense)!
+                PlaidSyncedTransaction(
+                    transactionId: "tx_bilt_rent",
+                    itemId: "item_fid",
+                    accountId: "fid_cma",
+                    partnerRole: .partnerA,
+                    pendingTransactionId: nil,
+                    date: "2026-12-01",
+                    name: "BPS*BILT RENT APARTMENTS",
+                    merchantName: "Bilt Rent",
+                    amount: 2400,
+                    pending: false,
+                    categoryPrimary: "RENT_AND_UTILITIES",
+                    categoryDetailed: "RENT_AND_UTILITIES_RENT"
+                ),
+                // 6. Real card purchase on Bilt card -> counted ONCE in spending!
+                PlaidSyncedTransaction(
+                    transactionId: "tx_bilt_dinner",
+                    itemId: "item_bilt",
+                    accountId: "bilt_card",
+                    partnerRole: .partnerA,
+                    pendingTransactionId: nil,
+                    date: "2026-12-19",
+                    name: "SWEETGREEN #42",
+                    merchantName: "Sweetgreen",
+                    amount: 25,
+                    pending: false,
+                    categoryPrimary: "FOOD_AND_DRINK",
+                    categoryDetailed: "FOOD_AND_DRINK_RESTAURANT"
+                ),
+                // 7. Unknown merchant with no Plaid category -> Other (NEVER Dining Out!)
+                PlaidSyncedTransaction(
+                    transactionId: "tx_mystery",
+                    itemId: "item_fid",
+                    accountId: "fid_cma",
+                    partnerRole: .partnerA,
+                    pendingTransactionId: nil,
+                    date: "2026-12-20",
+                    name: "ACME LOCAL CO-OP",
+                    merchantName: "Acme Local Co-Op",
+                    amount: 40,
+                    pending: false,
+                    categoryPrimary: nil,
+                    categoryDetailed: nil
+                )
+            ]
+        )
+
+        store.ingestPlaidFeed(feed)
+
+        let robinhood = store.data.transactions.first { $0.externalId == "tx_robinhood" }
+        XCTAssertEqual(robinhood?.kind, .transfer)
+        XCTAssertEqual(robinhood?.categoryId, DefaultCategories.investmentsId)
+        XCTAssertEqual(robinhood?.isReviewed, true)
+
+        let biltCMA = store.data.transactions.first { $0.externalId == "tx_bilt_cma_pmt" }
+        XCTAssertEqual(biltCMA?.kind, .transfer)
+        XCTAssertEqual(biltCMA?.categoryId, DefaultCategories.creditCardPaymentId)
+        XCTAssertEqual(biltCMA?.isReviewed, true)
+
+        let biltCardCredit = store.data.transactions.first { $0.externalId == "tx_bilt_card_credit" }
+        XCTAssertEqual(biltCardCredit?.kind, .transfer)
+        XCTAssertEqual(biltCardCredit?.categoryId, DefaultCategories.creditCardPaymentId)
+
+        let biltRent = store.data.transactions.first { $0.externalId == "tx_bilt_rent" }
+        XCTAssertEqual(biltRent?.kind, .expense)
+        XCTAssertEqual(biltRent?.categoryId, DefaultCategories.rentId)
+
+        let mystery = store.data.transactions.first { $0.externalId == "tx_mystery" }
+        XCTAssertEqual(mystery?.kind, .expense)
+        XCTAssertEqual(mystery?.categoryId, DefaultCategories.otherId)
+
+        // Verify Cashflow: Income = $5,000, Spending = $2,465 ($2,400 rent + $25 dinner + $40 mystery), Invested = $750!
+        let dec2026 = MonthKey(year: 2026, month: 12)
+        let cf = FinanceAnalyticsEngine.cashflowSummary(
+            for: dec2026,
+            transactions: store.data.transactions,
+            categories: store.data.categories,
+            lens: .ours,
+            profile: profile
+        )
+        XCTAssertEqual(cf.income, 5000)
+        XCTAssertEqual(cf.spending, 2465)
+        XCTAssertEqual(cf.invested, 750)
+        XCTAssertEqual(cf.netSavings, 2535)
+
+        // Verify Category Breakdown excludes Robinhood Investments and both sides of the Bilt card payment
+        let breakdown = FinanceAnalyticsEngine.categoryBreakdown(
+            for: dec2026,
+            transactions: store.data.transactions,
+            categories: store.data.categories,
+            lens: .ours,
+            profile: profile
+        )
+        XCTAssertFalse(breakdown.contains { $0.category.id == DefaultCategories.investmentsId })
+        XCTAssertFalse(breakdown.contains { $0.category.id == DefaultCategories.creditCardPaymentId })
+        XCTAssertEqual(breakdown.first(where: { $0.category.id == DefaultCategories.diningId })?.amount, 25)
+    }
+
+    func testSchemaV2MigrationBackfillsCategoriesAndFixesExistingRobinhoodAndBiltRows() {
+        let cma = Account(name: "Fidelity CMA", institution: "Fidelity", type: .checking, ownership: .partnerA, balance: 8000)
+        let legacyCategories = DefaultCategories.all.filter {
+            $0.id != DefaultCategories.investmentsId
+                && $0.id != DefaultCategories.creditCardPaymentId
+                && $0.id != DefaultCategories.otherId
+        }
+        let oldRobinhood = Transaction(
+            date: DateHelpers.date(year: 2026, month: 12, day: 10),
+            merchant: "Robinhood",
+            amount: 500,
+            kind: .expense,
+            categoryId: DefaultCategories.diningId,
+            accountId: cma.id,
+            paidBy: .partnerA,
+            split: .personal,
+            isReviewed: false
+        )
+        let oldBiltPayment = Transaction(
+            date: DateHelpers.date(year: 2026, month: 12, day: 12),
+            merchant: "BILT CARD PAYMENT",
+            amount: 1100,
+            kind: .expense,
+            categoryId: DefaultCategories.rentId,
+            accountId: cma.id,
+            paidBy: .partnerA,
+            split: .personal,
+            isReviewed: false
+        )
+        let sharedRent = Transaction(
+            date: DateHelpers.date(year: 2026, month: 12, day: 1),
+            merchant: "Bilt Rent",
+            amount: 2600,
+            kind: .expense,
+            categoryId: DefaultCategories.rentId,
+            accountId: cma.id,
+            paidBy: .partnerA,
+            split: .even,
+            isReviewed: true
+        )
+
+        let legacyWorkspace = DuetWorkspaceData(
+            schemaVersion: 2,
+            accounts: [cma],
+            categories: legacyCategories,
+            transactions: [oldRobinhood, oldBiltPayment, sharedRent]
+        )
+
+        let store = DuetStore(data: legacyWorkspace)
+        XCTAssertEqual(store.data.schemaVersion, 3)
+        XCTAssertTrue(store.data.categories.contains { $0.id == DefaultCategories.investmentsId })
+        XCTAssertTrue(store.data.categories.contains { $0.id == DefaultCategories.creditCardPaymentId })
+        XCTAssertTrue(store.data.categories.contains { $0.id == DefaultCategories.otherId })
+
+        let fixedRH = store.data.transactions.first { $0.id == oldRobinhood.id }
+        XCTAssertEqual(fixedRH?.kind, .transfer)
+        XCTAssertEqual(fixedRH?.categoryId, DefaultCategories.investmentsId)
+        XCTAssertEqual(fixedRH?.isReviewed, true)
+
+        let fixedBilt = store.data.transactions.first { $0.id == oldBiltPayment.id }
+        XCTAssertEqual(fixedBilt?.kind, .transfer)
+        XCTAssertEqual(fixedBilt?.categoryId, DefaultCategories.creditCardPaymentId)
+        XCTAssertEqual(fixedBilt?.isReviewed, true)
+
+        let keptRent = store.data.transactions.first { $0.id == sharedRent.id }
+        XCTAssertEqual(keptRent?.kind, .expense)
+        XCTAssertEqual(keptRent?.categoryId, DefaultCategories.rentId)
+        XCTAssertEqual(keptRent?.split.mode, .even)
+    }
 }

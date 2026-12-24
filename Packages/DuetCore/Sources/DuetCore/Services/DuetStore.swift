@@ -49,7 +49,7 @@ public struct DuetWorkspaceData: Codable, Equatable, Sendable {
     public var rules: [TransactionRule]
 
     public init(
-        schemaVersion: Int = 2,
+        schemaVersion: Int = 3,
         lastModifiedAt: Date = Date(),
         deletedRecordIds: Set<UUID> = [],
         profile: CoupleProfile = CoupleProfile(),
@@ -137,6 +137,9 @@ public final class DuetStore {
     public init(data: DuetWorkspaceData, repository: DuetRepository? = nil) {
         self.data = data
         self.repository = repository
+        if migrateWorkspaceIfNeeded() {
+            persistIfNeeded()
+        }
     }
 
     public static func loadOrSeedDemo(repository: DuetRepository? = nil, referenceDate: Date = Date()) -> DuetStore {
@@ -164,6 +167,85 @@ public final class DuetStore {
         return DuetStore(data: fresh, repository: repository)
     }
 
+    /// Backfills newly introduced built-in categories (Investments, Credit Card Payment, Other)
+    /// into existing saved workspaces without disturbing custom user categories.
+    @discardableResult
+    private func ensureSystemCategories() -> Bool {
+        var changed = false
+        let existingIds = Set(data.categories.map(\.id))
+        for systemCat in DefaultCategories.all {
+            if !existingIds.contains(systemCat.id) && !data.deletedRecordIds.contains(systemCat.id) {
+                data.categories.append(systemCat)
+                changed = true
+            }
+        }
+        return changed
+    }
+
+    /// One-time v2 -> v3 upgrade: ensures new system categories exist and reclassifies existing
+    /// unsplit credit card payments (e.g. Bilt card payments previously tagged as Rent) and brokerage
+    /// transfers (e.g. Robinhood previously falling back to Dining Out).
+    @discardableResult
+    private func migrateWorkspaceIfNeeded(now: Date = Date()) -> Bool {
+        var changed = ensureSystemCategories()
+        if data.schemaVersion < 3 {
+            let reclassified = reclassifyAutoCategorizedTransactions(now: now)
+            data.schemaVersion = 3
+            if reclassified > 0 {
+                data.lastModifiedAt = now
+            }
+            changed = true
+        }
+        return changed
+    }
+
+    /// Re-evaluates unsplit credit card bill payments and brokerage transfers so legacy synced rows
+    /// move cleanly into Credit Card Payment or Investments (`.transfer`, excluded from monthly spending).
+    @discardableResult
+    public func reclassifyAutoCategorizedTransactions(now: Date = Date()) -> Int {
+        ensureSystemCategories()
+        let accountTypeById = Dictionary(uniqueKeysWithValues: data.accounts.map { ($0.id, $0.type) })
+        var updatedCount = 0
+
+        for idx in data.transactions.indices {
+            var tx = data.transactions[idx]
+            // Never override expenses the couple explicitly split together (50/50, Fair, Treat, etc.).
+            if tx.kind == .expense && tx.split.mode != .personal { continue }
+
+            let acctType = accountTypeById[tx.accountId]
+            if TransactionIngestionEngine.isCreditCardPayment(
+                merchant: tx.merchant,
+                notes: tx.notes,
+                accountType: acctType,
+                rawKind: tx.kind
+            ) {
+                if tx.kind != .transfer || tx.categoryId != DefaultCategories.creditCardPaymentId || !tx.isReviewed {
+                    tx.kind = .transfer
+                    tx.categoryId = DefaultCategories.creditCardPaymentId
+                    tx.isReviewed = true
+                    tx.updatedAt = now
+                    data.transactions[idx] = tx
+                    updatedCount += 1
+                }
+            } else if TransactionIngestionEngine.isInvestmentTransfer(
+                merchant: tx.merchant,
+                notes: tx.notes,
+                accountType: acctType
+            ) {
+                if tx.kind != .transfer || tx.categoryId != DefaultCategories.investmentsId || !tx.isReviewed {
+                    tx.kind = .transfer
+                    tx.categoryId = DefaultCategories.investmentsId
+                    tx.isReviewed = true
+                    tx.updatedAt = now
+                    data.transactions[idx] = tx
+                    updatedCount += 1
+                }
+            }
+        }
+
+        return updatedCount
+    }
+
     public func persistIfNeeded() {
         try? repository?.save(data)
     }
@@ -174,6 +256,7 @@ public final class DuetStore {
         guard let repo = repository, let disk = try? repo.load() else { return false }
         if disk.lastModifiedAt > data.lastModifiedAt || disk.transactions.count != data.transactions.count {
             data = WorkspaceMerger.merge(local: data, remote: disk)
+            ensureSystemCategories()
             return true
         }
         return false
@@ -182,6 +265,7 @@ public final class DuetStore {
     /// Merges a remote household snapshot into local state and persists.
     public func mergeRemoteWorkspace(_ remote: DuetWorkspaceData) {
         data = WorkspaceMerger.merge(local: data, remote: remote)
+        migrateWorkspaceIfNeeded()
         persistIfNeeded()
     }
 
@@ -192,6 +276,7 @@ public final class DuetStore {
         var adopted = remote
         adopted.profile.activeUserRole = localRole
         data = adopted
+        migrateWorkspaceIfNeeded()
         persistIfNeeded()
     }
 
@@ -575,6 +660,7 @@ public final class DuetStore {
             paidBy: partner,
             explicitSplit: .personal,
             notes: note,
+            accountType: matchedAccount?.type,
             existingTransactions: data.transactions,
             categories: data.categories,
             rules: data.rules
@@ -599,6 +685,8 @@ public final class DuetStore {
         paidBy: PartnerRole,
         defaultSplitMode: SplitMode
     ) -> IngestionBatchReport {
+        ensureSystemCategories()
+        let accountType = data.accounts.first(where: { $0.id == accountId })?.type
         var report = IngestionBatchReport()
         for row in rows {
             let explicitCategory = row.rawCategory.flatMap { matchCategory(named: $0, kind: row.kind)?.id }
@@ -614,6 +702,7 @@ public final class DuetStore {
                 explicitCategoryId: explicitCategory,
                 explicitSplit: splitConfig,
                 notes: row.notes,
+                accountType: accountType,
                 existingTransactions: data.transactions,
                 categories: data.categories,
                 rules: data.rules
@@ -637,11 +726,13 @@ public final class DuetStore {
 
     @discardableResult
     public func ingestBankSyncResult(_ result: BankSyncResult) -> IngestionBatchReport {
+        ensureSystemCategories()
         for account in result.importedAccounts {
             if !data.accounts.contains(where: { $0.externalProviderId == account.externalProviderId && $0.externalProviderId != nil }) {
                 data.accounts.append(account)
             }
         }
+        let accountTypeById = Dictionary(uniqueKeysWithValues: data.accounts.map { ($0.id, $0.type) })
         var report = IngestionBatchReport()
         for tx in result.importedTransactions {
             let decision = TransactionIngestionEngine.evaluateIncoming(
@@ -654,6 +745,7 @@ public final class DuetStore {
                 explicitCategoryId: tx.categoryId,
                 explicitSplit: tx.split,
                 notes: tx.notes,
+                accountType: accountTypeById[tx.accountId],
                 existingTransactions: data.transactions,
                 categories: data.categories,
                 rules: data.rules
@@ -679,10 +771,11 @@ public final class DuetStore {
     /// - Upserts account balances & credit limits by Plaid `account_id`
     /// - Upgrades pending transactions -> posted in place while preserving 50/50 / Solo swipe decisions
     /// - Removes canceled pending authorizations
-    /// - Filters Fidelity CMA SPAXX sweeps & auto-classifies CC autopays as `.transfer`
+    /// - Filters Fidelity CMA SPAXX sweeps & auto-classifies CC autopays & investment transfers as `.transfer`
     /// - Surfaces hints when a Venmo/Zelle/Apple Cash transfer looks like a partner settlement
     @discardableResult
     public func ingestPlaidFeed(_ feed: PlaidFeedPayload, now: Date = Date()) -> IngestionBatchReport {
+        ensureSystemCategories()
         var report = IngestionBatchReport()
         var plaidAccountMap: [String: UUID] = [:]
 
@@ -732,6 +825,7 @@ public final class DuetStore {
                 plaidAccountMap[ext] = acct.id
             }
         }
+        let accountTypeById = Dictionary(uniqueKeysWithValues: data.accounts.map { ($0.id, $0.type) })
 
         // 2. Reconcile active/posted Plaid transactions (process posted first so pending->posted upgrades win before removals!)
         let sortedIncoming = feed.transactions.sorted { lhs, rhs in
@@ -756,15 +850,72 @@ public final class DuetStore {
             // Plaid convention: positive = outflow (expense), negative = inflow (income/refund)
             let rawKind: TransactionKind = incoming.amount < 0 ? .income : .expense
             let localAccountId = plaidAccountMap[incoming.accountId] ?? data.accounts.first?.id ?? UUID()
+            let localAccountType = accountTypeById[localAccountId]
+            let rawNotes = incoming.name != displayMerchant ? incoming.name : ""
 
-            // Case A: Exact Plaid transaction_id already stored -> update metadata in place, preserve user's split/review!
+            // Case A: Exact Plaid transaction_id already stored -> update metadata in place, preserve user's split/review,
+            // and self-heal unsplit legacy rows when Plaid PFC identifies a CC payment, investment transfer, or non-food fallback!
             if let existingIdx = data.transactions.firstIndex(where: { $0.externalId == incoming.transactionId }) {
                 var existing = data.transactions[existingIdx]
+                var didChange = false
                 if existing.amount != roundedAmount || existing.isPending != incoming.pending || existing.merchant != displayMerchant {
                     existing.amount = roundedAmount
                     existing.date = txDate
                     existing.merchant = displayMerchant
                     existing.isPending = incoming.pending
+                    didChange = true
+                }
+
+                let isUnsplit = (existing.kind != .expense || existing.split.mode == .personal)
+                if isUnsplit {
+                    if TransactionIngestionEngine.isCreditCardPayment(
+                        merchant: displayMerchant,
+                        notes: rawNotes.isEmpty ? existing.notes : rawNotes,
+                        plaidPrimary: incoming.categoryPrimary,
+                        plaidDetailed: incoming.categoryDetailed,
+                        accountType: localAccountType,
+                        rawKind: rawKind
+                    ) {
+                        if existing.kind != .transfer || existing.categoryId != DefaultCategories.creditCardPaymentId {
+                            existing.kind = .transfer
+                            existing.categoryId = DefaultCategories.creditCardPaymentId
+                            existing.isReviewed = true
+                            didChange = true
+                        }
+                    } else if TransactionIngestionEngine.isInvestmentTransfer(
+                        merchant: displayMerchant,
+                        notes: rawNotes.isEmpty ? existing.notes : rawNotes,
+                        plaidPrimary: incoming.categoryPrimary,
+                        plaidDetailed: incoming.categoryDetailed,
+                        accountType: localAccountType
+                    ) {
+                        if existing.kind != .transfer || existing.categoryId != DefaultCategories.investmentsId {
+                            existing.kind = .transfer
+                            existing.categoryId = DefaultCategories.investmentsId
+                            existing.isReviewed = true
+                            didChange = true
+                        }
+                    } else if !existing.isReviewed
+                        && existing.kind == .expense
+                        && existing.categoryId == DefaultCategories.diningId
+                        && (incoming.categoryPrimary?.uppercased() != "FOOD_AND_DRINK") {
+                        let remapped = TransactionIngestionEngine.mapPlaidCategory(
+                            primary: incoming.categoryPrimary,
+                            detailed: incoming.categoryDetailed,
+                            merchant: displayMerchant,
+                            kind: rawKind,
+                            categories: data.categories,
+                            notes: rawNotes,
+                            accountType: localAccountType
+                        )
+                        if remapped != existing.categoryId {
+                            existing.categoryId = remapped
+                            didChange = true
+                        }
+                    }
+                }
+
+                if didChange {
                     existing.updatedAt = now
                     data.transactions[existingIdx] = existing
                     report.updatedPendingCount += 1
@@ -789,13 +940,15 @@ public final class DuetStore {
                 continue
             }
 
-            // Case C: Brand-new Plaid transaction -> clean Fidelity sweeps, classify CC autopays, dedup against Apple Pay/manual
+            // Case C: Brand-new Plaid transaction -> clean Fidelity sweeps, classify CC autopays & investments, dedup against Apple Pay/manual
             let mappedCategory = TransactionIngestionEngine.mapPlaidCategory(
                 primary: incoming.categoryPrimary,
                 detailed: incoming.categoryDetailed,
                 merchant: displayMerchant,
                 kind: rawKind,
-                categories: data.categories
+                categories: data.categories,
+                notes: rawNotes,
+                accountType: localAccountType
             )
 
             let decision = TransactionIngestionEngine.evaluateIncoming(
@@ -807,7 +960,10 @@ public final class DuetStore {
                 paidBy: incoming.partnerRole,
                 explicitCategoryId: mappedCategory,
                 explicitSplit: .personal,
-                notes: incoming.name != displayMerchant ? incoming.name : "",
+                notes: rawNotes,
+                plaidPrimary: incoming.categoryPrimary,
+                plaidDetailed: incoming.categoryDetailed,
+                accountType: localAccountType,
                 existingTransactions: data.transactions,
                 categories: data.categories,
                 rules: data.rules
