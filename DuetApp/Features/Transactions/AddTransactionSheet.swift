@@ -278,16 +278,9 @@ struct AddTransactionSheet: View {
     private var optionalSplitSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(setSplitNow ? "Split now" : "Sort later with swipe")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(DuetTheme.textPrimary)
-                    Text(setSplitNow
-                         ? "Expense will be marked sorted immediately"
-                         : "Goes to your Swipe deck (left: partner · up: 50/50 · right: myself)")
-                        .font(.caption2)
-                        .foregroundStyle(DuetTheme.textSecondary)
-                }
+                Text(setSplitNow ? "Split now" : "Leave unsorted")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(DuetTheme.textPrimary)
                 Spacer()
                 Toggle("", isOn: $setSplitNow.animation(.easeInOut(duration: 0.2)))
                     .labelsHidden()

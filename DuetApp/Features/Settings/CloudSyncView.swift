@@ -68,7 +68,7 @@ struct CloudSyncView: View {
             HStack(spacing: 12) {
                 SymbolBadge(systemName: "checkmark.icloud", tint: DuetTheme.mint, size: 40)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Cloudflare Sync Active")
+                    Text("Sync Active")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(DuetTheme.textPrimary)
                     Text(backendSync.status.label)
@@ -91,11 +91,11 @@ struct CloudSyncView: View {
             }
 
             HStack {
-                Text("Connected Plaid Items")
+                Text("Connected Banks")
                     .font(.caption)
                     .foregroundStyle(DuetTheme.textSecondary)
                 Spacer()
-                Text("\(backendSync.usedTrialSlots) / \(backendSync.maxTrialSlots) free Trial slots")
+                Text("\(backendSync.usedTrialSlots) of \(backendSync.maxTrialSlots)")
                     .font(.caption.weight(.semibold))
                     .monospacedDigit()
                     .foregroundStyle(backendSync.usedTrialSlots >= backendSync.maxTrialSlots ? DuetTheme.amber : DuetTheme.mint)
@@ -107,7 +107,7 @@ struct CloudSyncView: View {
     private var inviteCodeCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             SectionLabel("Pair Partner's iPhone")
-            Text("Install Duet on your partner's iPhone, open Two-Phone Sync, enter the same Worker URL, and paste this invite code.")
+            Text("Enter this invite code on your partner's iPhone to join your household.")
                 .font(.caption)
                 .foregroundStyle(DuetTheme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -184,17 +184,17 @@ struct CloudSyncView: View {
             HStack(spacing: 10) {
                 SymbolBadge(systemName: "bolt.horizontal.icloud", tint: DuetTheme.mint, size: 38)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Cloudflare Workers + D1")
+                    Text("Household Sync Server")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(DuetTheme.textPrimary)
-                    Text("$0/mo · Free Apple ID compatible · Never pauses")
+                    Text("Private sync for both iPhones")
                         .font(.caption)
                         .foregroundStyle(DuetTheme.textSecondary)
                 }
             }
 
             DuetLabeledField(
-                label: "Cloudflare Worker URL",
+                label: "Server URL",
                 placeholder: "https://duet-sync.duet-core.workers.dev",
                 text: $workerURLInput,
                 keyboard: .URL,
@@ -217,8 +217,8 @@ struct CloudSyncView: View {
 
                 Spacer()
 
-                if let health = backendSync.lastHealth {
-                    Text("Live · Plaid \(health.plaidEnv.capitalized)")
+                if backendSync.lastHealth != nil {
+                    Text("Connected")
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(DuetTheme.mint)
                 }
@@ -237,16 +237,12 @@ struct CloudSyncView: View {
             .pickerStyle(.segmented)
 
             if pairingTab == .create {
-                Text("Start on one iPhone to create a shared household and get an invite code for your partner.")
-                    .font(.caption)
-                    .foregroundStyle(DuetTheme.textSecondary)
-
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("SIGNUP PASSPHRASE (OPTIONAL)")
+                    Text("PASSPHRASE (OPTIONAL)")
                         .font(.system(size: 11, weight: .semibold))
                         .tracking(0.6)
                         .foregroundStyle(DuetTheme.textMuted)
-                    SecureField("DUET_SIGNUP_SECRET if configured", text: $signupSecret)
+                    SecureField("Passphrase", text: $signupSecret)
                         .font(.subheadline)
                         .padding(12)
                         .background(
@@ -261,7 +257,7 @@ struct CloudSyncView: View {
                 } label: {
                     HStack(spacing: 8) {
                         if isWorking { ProgressView().tint(DuetTheme.canvas) }
-                        Text("Create & Pair Household")
+                        Text("Create Household")
                     }
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(DuetTheme.canvas)
@@ -271,12 +267,8 @@ struct CloudSyncView: View {
                 }
                 .disabled(isWorking || workerURLInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             } else {
-                Text("Enter the DUET-... invite code from your partner's iPhone to sync both devices.")
-                    .font(.caption)
-                    .foregroundStyle(DuetTheme.textSecondary)
-
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("PARTNER INVITE CODE")
+                    Text("INVITE CODE")
                         .font(.system(size: 11, weight: .semibold))
                         .tracking(0.6)
                         .foregroundStyle(DuetTheme.textMuted)
@@ -323,14 +315,19 @@ struct CloudSyncView: View {
     }
 
     private var deployGuideCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SectionLabel("5-Minute Free Deploy")
-            stepRow("1", "Run `cd backend/cloudflare-worker && npm install && npx wrangler login` on your Mac.")
-            Divider().overlay(DuetTheme.separator)
-            stepRow("2", "Create D1 (`npx wrangler d1 create duet-db`), paste database_id in wrangler.toml, and run `npm run db:migrate:remote`.")
-            Divider().overlay(DuetTheme.separator)
-            stepRow("3", "Set TOKEN_ENCRYPTION_KEY, PLAID_CLIENT_ID & PLAID_SECRET via `npx wrangler secret put`, run `npm run deploy`, and paste your workers.dev URL above.")
+        DisclosureGroup {
+            VStack(alignment: .leading, spacing: 10) {
+                stepRow("1", "Run `cd backend/cloudflare-worker && npm install && npx wrangler login`.")
+                Divider().overlay(DuetTheme.separator)
+                stepRow("2", "Create D1 (`npx wrangler d1 create duet-db`) and run `npm run db:migrate:remote`.")
+                Divider().overlay(DuetTheme.separator)
+                stepRow("3", "Set secrets via `npx wrangler secret put`, run `npm run deploy`, and paste your URL above.")
+            }
+            .padding(.top, 10)
+        } label: {
+            SectionLabel("Self-Host Setup Guide")
         }
+        .tint(DuetTheme.textSecondary)
         .duetCard()
     }
 
@@ -356,9 +353,9 @@ struct CloudSyncView: View {
         Task {
             defer { isWorking = false }
             do {
-                let health = try await backendSync.testConnection(urlString: workerURLInput)
+                _ = try await backendSync.testConnection(urlString: workerURLInput)
                 isFeedbackError = false
-                feedbackMessage = "Connected to \(health.service) (Plaid \(health.plaidEnv), \(health.maxTrialSlots) Trial slots)."
+                feedbackMessage = "Connection verified."
                 DuetHaptics.success()
             } catch {
                 isFeedbackError = true

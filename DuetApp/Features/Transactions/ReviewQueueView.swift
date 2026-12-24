@@ -558,7 +558,8 @@ struct ReviewQueueView: View {
                 }
 
                 if let acct = model.account(for: tx.accountId) {
-                    Text(acct.name)
+                    let suffix = acct.mask.flatMap { $0.isEmpty ? nil : " · ••••\($0)" } ?? ""
+                    Text("\(acct.name)\(suffix)")
                         .font(.caption2)
                         .foregroundStyle(DuetTheme.textMuted)
                 }
@@ -961,12 +962,9 @@ private struct CustomSortSheet: View {
                     }
                     .duetCard()
 
-                    // Quick non-spending reclassification (for oddball transfers/investments/card payments)
+                    // Quick non-spending reclassification
                     VStack(alignment: .leading, spacing: 10) {
-                        SectionLabel("Not Monthly Spending?")
-                        Text("Exclude from budgets, spending totals, and splits:")
-                            .font(.caption2)
-                            .foregroundStyle(DuetTheme.textSecondary)
+                        SectionLabel("Reclassify")
 
                         HStack(spacing: 8) {
                             nonSpendingButton(title: "Transfer", icon: "arrow.left.arrow.right", categoryId: DefaultCategories.transferId)

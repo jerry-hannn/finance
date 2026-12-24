@@ -90,8 +90,7 @@ struct AddAccountSheet: View {
                             DuetCurrencyField(
                                 label: "Credit Limit (Optional)",
                                 placeholder: "15000",
-                                text: $creditLimitText,
-                                helper: "Used to compute household credit utilization in Wealth."
+                                text: $creditLimitText
                             )
                         }
 

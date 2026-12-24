@@ -34,10 +34,10 @@ struct BankSyncSheet: View {
                         HStack(spacing: 12) {
                             SymbolBadge(systemName: "square.and.arrow.down", tint: DuetTheme.cyan, size: 38)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Import Bank or Fidelity CSV")
+                                Text("Import CSV")
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(DuetTheme.textPrimary)
-                                Text("Auto-filters SPAXX sweeps & card autopays")
+                                Text("Bank or brokerage statement")
                                     .font(.caption)
                                     .foregroundStyle(DuetTheme.textSecondary)
                             }
@@ -56,10 +56,10 @@ struct BankSyncSheet: View {
                         HStack(spacing: 12) {
                             SymbolBadge(systemName: "wave.3.right", tint: DuetTheme.textSecondary, size: 38)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Apple Pay Shortcuts (Optional)")
+                                Text("Apple Pay Shortcuts")
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(DuetTheme.textPrimary)
-                                Text("Instant tap capture before Plaid settles")
+                                Text("Log purchases via iOS Shortcuts")
                                     .font(.caption)
                                     .foregroundStyle(DuetTheme.textSecondary)
                             }
@@ -72,12 +72,14 @@ struct BankSyncSheet: View {
                     }
                     .buttonStyle(.plain)
 
-                    sandboxDemoSection
+                    if !backendSync.isConfigured {
+                        sandboxDemoSection
+                    }
                 }
                 .padding(16)
             }
             .background(DuetTheme.canvas.ignoresSafeArea())
-            .navigationTitle("Import & Sync")
+            .navigationTitle("Banks & Import")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
@@ -101,15 +103,15 @@ struct BankSyncSheet: View {
         }
     }
 
-    // MARK: - Live Plaid via Cloudflare Worker
+    // MARK: - Connected Banks
 
     private var livePlaidSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                SectionLabel("Live Bank Sync (Plaid)")
+                SectionLabel("Connected Banks")
                 Spacer()
                 if backendSync.isConfigured {
-                    Text("\(backendSync.usedTrialSlots)/\(backendSync.maxTrialSlots) Trial slots")
+                    Text("\(backendSync.usedTrialSlots) of \(backendSync.maxTrialSlots)")
                         .font(.caption2.weight(.semibold))
                         .monospacedDigit()
                         .foregroundStyle(
@@ -121,7 +123,7 @@ struct BankSyncSheet: View {
             }
 
             if !backendSync.isConfigured {
-                Text("Connect your free Cloudflare Worker + D1 sync server to link Chase, Bilt, Amex, Capital One, Bank of America, and Fidelity CMAs via Plaid OAuth.")
+                Text("Set up sync to connect bank accounts and credit cards.")
                     .font(.caption)
                     .foregroundStyle(DuetTheme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -129,7 +131,7 @@ struct BankSyncSheet: View {
                 Button {
                     showBackendSetup = true
                 } label: {
-                    Label("Set Up Cloudflare Sync", systemImage: "bolt.horizontal.icloud")
+                    Label("Set Up Sync", systemImage: "bolt.horizontal.icloud")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(DuetTheme.canvas)
                         .frame(maxWidth: .infinity)
@@ -200,20 +202,15 @@ struct BankSyncSheet: View {
                     }
                 }
 
-                Text("Opens in Safari so bank apps like Chase return cleanly to Plaid.")
-                    .font(.caption2)
-                    .foregroundStyle(DuetTheme.textMuted)
-
                 if backendSync.awaitingExternalPlaidLink {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack(spacing: 8) {
                             Image(systemName: "safari")
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(DuetTheme.cyan)
-                            Text("Finish signing in to your bank in Safari, then tap Return to Duet.")
-                                .font(.caption)
+                            Text("Waiting for bank sign-in")
+                                .font(.caption.weight(.medium))
                                 .foregroundStyle(DuetTheme.textSecondary)
-                                .fixedSize(horizontal: false, vertical: true)
                         }
 
                         HStack(spacing: 8) {
@@ -222,7 +219,7 @@ struct BankSyncSheet: View {
                                     await backendSync.refreshAfterExternalPlaidLink(model: model, userTriggered: true)
                                 }
                             } label: {
-                                Text("Check Connection")
+                                Text("Refresh")
                                     .font(.caption.weight(.semibold))
                                     .foregroundStyle(DuetTheme.canvas)
                                     .padding(.horizontal, 12)
@@ -236,7 +233,7 @@ struct BankSyncSheet: View {
                                     #if canImport(UIKit)
                                     UIPasteboard.general.string = url.absoluteString
                                     #endif
-                                    model.showToast("Copied link — open on Mac or Safari")
+                                    model.showToast("Link copied")
                                     DuetHaptics.tap()
                                 } label: {
                                     Label("Copy Link", systemImage: "doc.on.doc")

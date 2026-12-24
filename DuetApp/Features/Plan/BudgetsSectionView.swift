@@ -17,7 +17,7 @@ struct BudgetsSectionView: View {
                         Text("No monthly budget set")
                             .font(.headline.weight(.semibold))
                             .foregroundStyle(DuetTheme.textPrimary)
-                        Text("Pick a monthly total to auto-split across categories, or set targets only for the categories you care about.")
+                        Text("Set monthly limits for the categories you track.")
                             .font(.caption)
                             .foregroundStyle(DuetTheme.textSecondary)
                             .multilineTextAlignment(.center)
@@ -591,8 +591,7 @@ struct EditBudgetSheet: View {
                         DuetCurrencyField(
                             label: "Monthly Target",
                             placeholder: "400",
-                            text: $limitText,
-                            helper: "In individual partner lenses, Duet automatically scales shared targets by your split ratio."
+                            text: $limitText
                         )
 
                         Divider().overlay(DuetTheme.separator)

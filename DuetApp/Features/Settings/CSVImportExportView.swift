@@ -26,7 +26,7 @@ struct CSVImportExportView: View {
                     VStack(alignment: .leading, spacing: 10) {
                         SectionLabel("Import CSV Statement")
 
-                        Text("Paste CSV rows from Chase, Amex, Bilt, Capital One, BoA, or Fidelity CMA. Automatically filters SPAXX core sweeps, marks credit card payments as transfers, and skips duplicates.")
+                        Text("Paste CSV rows from your bank or brokerage statement.")
                             .font(.caption)
                             .foregroundStyle(DuetTheme.textSecondary)
 
@@ -112,7 +112,7 @@ struct CSVImportExportView: View {
 
                     VStack(alignment: .leading, spacing: 10) {
                         SectionLabel("Export Ledger")
-                        Text("Includes partner shares, split modes, categories, and review status for \(model.data.transactions.count) transactions.")
+                        Text("\(model.data.transactions.count) transactions")
                             .font(.caption)
                             .foregroundStyle(DuetTheme.textSecondary)
 

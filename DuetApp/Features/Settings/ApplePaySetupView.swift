@@ -20,16 +20,16 @@ struct ApplePaySetupView: View {
                         HStack(spacing: 10) {
                             SymbolBadge(systemName: "wave.3.right", tint: DuetTheme.mint, size: 38)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Automatic Apple Pay Capture")
+                                Text("Apple Pay Capture")
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(DuetTheme.textPrimary)
-                                Text("No bank login or Plaid quota needed")
+                                Text("Optional iOS Shortcuts automation")
                                     .font(.caption)
                                     .foregroundStyle(DuetTheme.textSecondary)
                             }
                         }
 
-                        Text("Connect iOS Shortcuts once on each iPhone. Every time either of you taps Apple Pay with Bilt, Chase, Amex, Capital One, or BoA, Duet silently captures the charge into your Swipe-to-Sort deck.")
+                        Text("Log Apple Pay purchases automatically into your Swipe-to-Sort queue using a personal Shortcuts automation.")
                             .font(.caption)
                             .foregroundStyle(DuetTheme.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -37,24 +37,21 @@ struct ApplePaySetupView: View {
                     .duetCard()
 
                     VStack(alignment: .leading, spacing: 14) {
-                        SectionLabel("60-Second Setup (iOS Shortcuts)")
+                        SectionLabel("Shortcuts Setup")
 
-                        stepRow(number: 1, title: "Open Shortcuts -> Automation", detail: "Tap + to create a new Personal Automation and choose Wallet (or Transaction on iOS 17).")
+                        stepRow(number: 1, title: "Open Shortcuts -> Automation", detail: "Tap + to create a Personal Automation and choose Wallet (or Transaction).")
                         Divider().overlay(DuetTheme.separator)
-                        stepRow(number: 2, title: "Select Your Credit Cards", detail: "Pick your Chase, Bilt, Amex, Capital One, or BoA cards. Set to Run Immediately so it logs silently.")
+                        stepRow(number: 2, title: "Select Your Cards", detail: "Choose the cards you want to track and set to Run Immediately.")
                         Divider().overlay(DuetTheme.separator)
-                        stepRow(number: 3, title: "Add 'Log Expense to Duet'", detail: "Tap Create New Shortcut, search for Duet, and select Log Expense to Duet.")
+                        stepRow(number: 3, title: "Add 'Log Expense to Duet'", detail: "Search for Duet and select Log Expense to Duet.")
                         Divider().overlay(DuetTheme.separator)
-                        stepRow(number: 4, title: "Map Shortcut Input Fields", detail: "Link Amount -> Shortcut Input (Amount), Merchant -> Shortcut Input (Merchant), and Card -> Shortcut Input (Card or Pass).")
+                        stepRow(number: 4, title: "Map Input Fields", detail: "Link Amount, Merchant, and Card from Shortcut Input.")
                     }
                     .duetCard()
 
                     // Interactive Simulator Tester
                     VStack(alignment: .leading, spacing: 12) {
-                        SectionLabel("Test Capture Pipeline")
-                        Text("Simulate an incoming Apple Pay tap to verify card matching, category inference, and Swipe-to-Sort intake.")
-                            .font(.caption)
-                            .foregroundStyle(DuetTheme.textSecondary)
+                        SectionLabel("Test Capture")
 
                         HStack(alignment: .top, spacing: 10) {
                             DuetLabeledField(label: "Merchant", placeholder: "Trader Joe's", text: $sampleMerchant)

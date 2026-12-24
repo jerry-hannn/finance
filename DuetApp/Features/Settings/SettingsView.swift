@@ -265,6 +265,10 @@ struct SettingsView: View {
         return VStack(alignment: .leading, spacing: 12) {
             SectionLabel("Split & Tracking")
 
+            Text("Default Split")
+                .font(.caption.weight(.medium))
+                .foregroundStyle(DuetTheme.textSecondary)
+
             Picker("Default Split", selection: Binding(
                 get: { model.profile.defaultSplitMode == .personal ? SplitMode.personal : SplitMode.even },
                 set: { newMode in
@@ -279,10 +283,6 @@ struct SettingsView: View {
             }
             .pickerStyle(.segmented)
 
-            Text("Swipe up for 50/50, right for yourself, left for your partner, or tap Custom for exact splits.")
-                .font(.caption2)
-                .foregroundStyle(DuetTheme.textMuted)
-
             Divider().overlay(DuetTheme.separator)
 
             VStack(alignment: .leading, spacing: 10) {
@@ -294,12 +294,11 @@ struct SettingsView: View {
                             .foregroundStyle(DuetTheme.textPrimary)
                         Text(
                             activeCutoff.map {
-                                "Skips imports & splits before \($0.formatted(date: .abbreviated, time: .omitted))"
-                            } ?? "Importing all available bank history"
+                                $0.formatted(date: .abbreviated, time: .omitted)
+                            } ?? "All history"
                         )
                         .font(.caption)
                         .foregroundStyle(DuetTheme.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer()
                     Toggle("", isOn: Binding(
@@ -393,7 +392,7 @@ struct SettingsView: View {
                 icon: "bolt.horizontal.icloud",
                 tint: backendSync.isConfigured ? DuetTheme.mint : DuetTheme.textSecondary,
                 title: "Two-Phone Sync",
-                subtitle: "Cloudflare Workers + D1 ($0/mo)",
+                subtitle: "Shared across both iPhones",
                 trailingBadge: backendSync.status.label,
                 trailingColor: backendSync.isConfigured ? DuetTheme.mint : DuetTheme.textSecondary
             ) {
@@ -405,8 +404,10 @@ struct SettingsView: View {
             settingsNavRow(
                 icon: "building.columns",
                 tint: DuetTheme.cyan,
-                title: "Connected Banks (Plaid)",
-                subtitle: "Chase, Bilt, Amex, Capital One, BoA & Fidelity",
+                title: "Connected Banks",
+                subtitle: backendSync.plaidItems.isEmpty
+                    ? "Link accounts and credit cards"
+                    : "\(backendSync.plaidItems.count) connected",
                 trailingBadge: backendSync.isConfigured
                     ? "\(backendSync.usedTrialSlots)/\(backendSync.maxTrialSlots)"
                     : "Set up",
@@ -425,7 +426,7 @@ struct SettingsView: View {
                         Text("Private Solo Expenses")
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(DuetTheme.textPrimary)
-                        Text("Hide your Solo merchants, notes & categories from \(otherPartner.name)")
+                        Text("Hide solo details from \(otherPartner.name)")
                             .font(.caption)
                             .foregroundStyle(DuetTheme.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -447,7 +448,7 @@ struct SettingsView: View {
                         Image(systemName: "lock.fill")
                             .font(.caption2)
                             .foregroundStyle(DuetTheme.textMuted)
-                        Text("\(otherPartner.name) has Private Solo Expenses turned on.")
+                        Text("\(otherPartner.name) has Private Solo enabled")
                             .font(.caption2)
                             .foregroundStyle(DuetTheme.textMuted)
                     }
@@ -464,7 +465,7 @@ struct SettingsView: View {
                         Text("Require \(lockManager.biometryDisplayName)")
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(DuetTheme.textPrimary)
-                        Text("Locks app & hides balances in App Switcher")
+                        Text("Lock app and hide balances")
                             .font(.caption)
                             .foregroundStyle(DuetTheme.textSecondary)
                     }
@@ -519,7 +520,7 @@ struct SettingsView: View {
 
     private var toolsAndCategoriesCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            SectionLabel("Tools & Setup")
+            SectionLabel("Tools")
 
             NavigationLink {
                 ManageCategoriesView()
@@ -529,7 +530,7 @@ struct SettingsView: View {
                     icon: "tag",
                     tint: DuetTheme.lilac,
                     title: "Categories",
-                    subtitle: "\(model.data.categories.count) active spending & income categories",
+                    subtitle: "\(model.data.categories.count) categories",
                     trailingBadge: nil,
                     trailingColor: DuetTheme.textSecondary
                 )
@@ -542,7 +543,7 @@ struct SettingsView: View {
                 icon: "tablecells",
                 tint: DuetTheme.cyan,
                 title: "Import & Export CSV",
-                subtitle: "Fidelity CMA & credit card statement tools",
+                subtitle: "Statements and backups",
                 trailingBadge: nil,
                 trailingColor: DuetTheme.textSecondary
             ) {
@@ -555,7 +556,7 @@ struct SettingsView: View {
                 icon: "wave.3.right",
                 tint: DuetTheme.textSecondary,
                 title: "Apple Pay Shortcuts",
-                subtitle: "Instant tap capture before Plaid posts",
+                subtitle: "Log taps via iOS Shortcuts",
                 trailingBadge: "Optional",
                 trailingColor: DuetTheme.textMuted
             ) {
@@ -567,8 +568,8 @@ struct SettingsView: View {
             settingsNavRow(
                 icon: "sparkles",
                 tint: Color.white,
-                title: "Run Setup Wizard",
-                subtitle: "Create a new household or pair a partner's phone",
+                title: "Setup Wizard",
+                subtitle: "Create or join a household",
                 trailingBadge: nil,
                 trailingColor: DuetTheme.textSecondary
             ) {
@@ -737,9 +738,6 @@ private struct PartnerEditorSheet: View {
                             .font(.subheadline)
                             .padding(12)
                             .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(DuetTheme.surfaceElevated))
-                        Text("Shown across split balances, activity badges, and account ownership.")
-                            .font(.caption2)
-                            .foregroundStyle(DuetTheme.textMuted)
                     }
                     .duetCard()
 
@@ -754,9 +752,6 @@ private struct PartnerEditorSheet: View {
                             .autocorrectionDisabled()
                             .padding(12)
                             .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(DuetTheme.surfaceElevated))
-                        Text("Used to pre-fill the recipient when tapping Pay on Venmo in Settle Up.")
-                            .font(.caption2)
-                            .foregroundStyle(DuetTheme.textMuted)
                     }
                     .duetCard()
 
@@ -775,9 +770,6 @@ private struct PartnerEditorSheet: View {
                         }
                         .padding(12)
                         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(DuetTheme.surfaceElevated))
-                        Text("Optional baseline for household income and savings insights.")
-                            .font(.caption2)
-                            .foregroundStyle(DuetTheme.textMuted)
                     }
                     .duetCard()
                 }

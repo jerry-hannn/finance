@@ -82,6 +82,7 @@ struct TransactionDetailView: View {
                 tip: $tx.split.receiptTip,
                 onApplyTotal: { newTotal in
                     tx.split.mode = .itemizedReceipt
+                    tx.isReviewed = true
                     if newTotal > 0 { tx.amount = newTotal }
                     model.updateTransaction(tx)
                 }
@@ -113,12 +114,11 @@ struct TransactionDetailView: View {
             .frame(maxWidth: .infinity)
             .duetCard(padding: 22)
 
-            VStack(alignment: .leading, spacing: 8) {
-                SectionLabel("Solo Privacy Enabled")
-                Text("\(payer.name) chose to keep Solo expense details private. The merchant name, category, account, and notes are hidden while keeping household totals accurate.")
+            VStack(alignment: .leading, spacing: 6) {
+                SectionLabel("Private")
+                Text("Details hidden by \(payer.name).")
                     .font(.caption)
                     .foregroundStyle(DuetTheme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .duetCard()
@@ -148,7 +148,10 @@ struct TransactionDetailView: View {
                     .font(.caption)
                     .foregroundStyle(DuetTheme.textSecondary)
                 if tx.kind == .expense {
-                    SplitModeBadge(mode: tx.split.mode)
+                    SplitModeBadge(
+                        mode: tx.split.mode,
+                        isReviewed: tx.isReviewed || cat.isExcludedFromBudget
+                    )
                 } else if tx.kind == .transfer {
                     Text(cat.name)
                         .font(.caption2.weight(.medium))
@@ -158,8 +161,12 @@ struct TransactionDetailView: View {
                         .background(Capsule().fill(Color(hex: cat.colorHex).opacity(0.14)))
                 }
             }
-            if tx.kind == .transfer || cat.isExcludedFromBudget && !cat.isIncome {
-                Text("Excluded from monthly spending & budgets")
+            if tx.isPending {
+                Text("Pending")
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(DuetTheme.textMuted)
+            } else if tx.kind == .transfer || (cat.isExcludedFromBudget && !cat.isIncome) {
+                Text("Excluded from spending")
                     .font(.caption2)
                     .foregroundStyle(DuetTheme.textMuted)
             }
@@ -169,14 +176,25 @@ struct TransactionDetailView: View {
     }
 
     private var splitBreakdownCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let meRole = model.profile.activeUserRole
+        let otherRole = model.profile.otherRole(from: meRole)
+        let otherPartner = model.profile.partner(for: otherRole)
+        let otherAccent = Color(hex: otherPartner.accentHex)
+
+        return VStack(alignment: .leading, spacing: 12) {
             HStack {
-                SectionLabel("Split Breakdown")
+                SectionLabel(tx.isReviewed ? "Split Breakdown" : "Unsorted Expense")
                 Spacer()
                 Menu {
                     ForEach([SplitMode.even, .customPercentage, .exactAmounts, .personal, .paidForPartner, .treat]) { mode in
                         Button {
                             tx.split.mode = mode
+                            tx.isReviewed = true
+                            if mode == .exactAmounts && tx.split.partnerAExactAmount == 0 && tx.split.partnerBExactAmount == 0 {
+                                let half = CurrencyFormatter.roundCents(tx.amount / 2)
+                                tx.split.partnerAExactAmount = half
+                                tx.split.partnerBExactAmount = CurrencyFormatter.roundCents(tx.amount - half)
+                            }
                             model.updateTransaction(tx)
                             DuetHaptics.tap()
                         } label: {
@@ -190,7 +208,7 @@ struct TransactionDetailView: View {
                     }
                 } label: {
                     HStack(spacing: 3) {
-                        Text("Change")
+                        Text(tx.isReviewed ? "Change" : "Custom")
                         Image(systemName: "chevron.down")
                             .font(.system(size: 10, weight: .semibold))
                     }
@@ -199,49 +217,141 @@ struct TransactionDetailView: View {
                 }
             }
 
-            if tx.split.mode == .customPercentage {
-                VStack(spacing: 4) {
-                    Slider(value: $tx.split.partnerAPercentage, in: 0...100, step: 5)
-                        .tint(Color.white)
-                        .onChange(of: tx.split.partnerAPercentage) { _, _ in
-                            model.updateTransaction(tx)
-                        }
-                    HStack {
-                        Text("\(model.profile.partnerA.name) \(Int(tx.split.partnerAPercentage))%")
-                            .font(.caption2.weight(.medium))
-                            .foregroundStyle(DuetTheme.textSecondary)
-                        Spacer()
-                        Text("\(model.profile.partnerB.name) \(100 - Int(tx.split.partnerAPercentage))%")
-                            .font(.caption2.weight(.medium))
-                            .foregroundStyle(DuetTheme.textSecondary)
+            if !tx.isReviewed {
+                HStack(spacing: 8) {
+                    Button {
+                        tx.split = SplitConfiguration(
+                            mode: SplitEngine.soloSplitMode(forOwner: otherRole, paidBy: tx.paidBy)
+                        )
+                        tx.isReviewed = true
+                        model.updateTransaction(tx)
+                        DuetHaptics.success()
+                    } label: {
+                        Text(otherPartner.name)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(DuetTheme.canvas)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 11)
+                            .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(otherAccent))
+                    }
+
+                    Button {
+                        tx.split = SplitConfiguration(mode: .even)
+                        tx.isReviewed = true
+                        model.updateTransaction(tx)
+                        DuetHaptics.success()
+                    } label: {
+                        Text("50/50")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(DuetTheme.canvas)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 11)
+                            .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(DuetTheme.mint))
+                    }
+
+                    Button {
+                        tx.split = SplitConfiguration(
+                            mode: SplitEngine.soloSplitMode(forOwner: meRole, paidBy: tx.paidBy)
+                        )
+                        tx.isReviewed = true
+                        model.updateTransaction(tx)
+                        DuetHaptics.success()
+                    } label: {
+                        Text("Myself")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(DuetTheme.canvas)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 11)
+                            .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Color.white))
                     }
                 }
-            }
-
-            HStack(spacing: 10) {
-                shareTile(partner: model.profile.partnerA, share: split.partnerAShare)
-                shareTile(partner: model.profile.partnerB, share: split.partnerBShare)
-            }
-
-            if let debtor = split.debtor {
-                let debtorName = model.profile.partner(for: debtor).name
-                let creditorName = model.profile.partner(for: model.profile.otherRole(from: debtor)).name
-                Divider().overlay(DuetTheme.separator)
-                HStack {
-                    Text("\(debtorName) owes \(creditorName) \(model.formatCurrency(split.owedAmount))")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(DuetTheme.mint)
-                    Spacer()
-                    Toggle("Settled", isOn: $tx.split.isSettled)
-                        .labelsHidden()
-                        .tint(DuetTheme.mint)
-                        .onChange(of: tx.split.isSettled) { _, _ in
-                            model.updateTransaction(tx)
+            } else {
+                if tx.split.mode == .customPercentage {
+                    VStack(spacing: 4) {
+                        Slider(value: $tx.split.partnerAPercentage, in: 0...100, step: 5)
+                            .tint(Color.white)
+                            .onChange(of: tx.split.partnerAPercentage) { _, _ in
+                                model.updateTransaction(tx)
+                            }
+                        HStack {
+                            Text("\(model.profile.partnerA.name) \(Int(tx.split.partnerAPercentage))%")
+                                .font(.caption2.weight(.medium))
+                                .foregroundStyle(DuetTheme.textSecondary)
+                            Spacer()
+                            Text("\(model.profile.partnerB.name) \(100 - Int(tx.split.partnerAPercentage))%")
+                                .font(.caption2.weight(.medium))
+                                .foregroundStyle(DuetTheme.textSecondary)
                         }
+                    }
+                } else if tx.split.mode == .exactAmounts {
+                    HStack(spacing: 10) {
+                        exactAmountInput(
+                            title: model.profile.partnerA.name,
+                            value: Binding(
+                                get: { tx.split.partnerAExactAmount },
+                                set: { newVal in
+                                    tx.split.partnerAExactAmount = max(0, newVal)
+                                    tx.split.partnerBExactAmount = max(0, CurrencyFormatter.roundCents(tx.amount - tx.split.partnerAExactAmount))
+                                    model.updateTransaction(tx)
+                                }
+                            )
+                        )
+                        exactAmountInput(
+                            title: model.profile.partnerB.name,
+                            value: Binding(
+                                get: { tx.split.partnerBExactAmount },
+                                set: { newVal in
+                                    tx.split.partnerBExactAmount = max(0, newVal)
+                                    tx.split.partnerAExactAmount = max(0, CurrencyFormatter.roundCents(tx.amount - tx.split.partnerBExactAmount))
+                                    model.updateTransaction(tx)
+                                }
+                            )
+                        )
+                    }
+                }
+
+                HStack(spacing: 10) {
+                    shareTile(partner: model.profile.partnerA, share: split.partnerAShare)
+                    shareTile(partner: model.profile.partnerB, share: split.partnerBShare)
+                }
+
+                if let debtor = split.debtor {
+                    let debtorName = model.profile.partner(for: debtor).name
+                    let creditorName = model.profile.partner(for: model.profile.otherRole(from: debtor)).name
+                    Divider().overlay(DuetTheme.separator)
+                    HStack {
+                        Text("\(debtorName) owes \(creditorName) \(model.formatCurrency(split.owedAmount))")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(DuetTheme.mint)
+                        Spacer()
+                        Toggle("Settled", isOn: $tx.split.isSettled)
+                            .labelsHidden()
+                            .tint(DuetTheme.mint)
+                            .onChange(of: tx.split.isSettled) { _, _ in
+                                model.updateTransaction(tx)
+                            }
+                    }
                 }
             }
         }
         .duetCard()
+    }
+
+    private func exactAmountInput(title: String, value: Binding<Decimal>) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.caption2.weight(.medium))
+                .foregroundStyle(DuetTheme.textSecondary)
+            TextField("0.00", value: value, format: .number)
+                .keyboardType(.decimalPad)
+                .font(.subheadline.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(DuetTheme.textPrimary)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(DuetTheme.surfaceElevated))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func shareTile(partner: Partner, share: Decimal) -> some View {
@@ -372,7 +482,7 @@ struct TransactionDetailView: View {
 
             Divider().overlay(DuetTheme.separator)
 
-            Toggle("Reviewed", isOn: $tx.isReviewed)
+            Toggle("Sorted", isOn: $tx.isReviewed)
                 .font(.subheadline)
                 .foregroundStyle(DuetTheme.textSecondary)
                 .tint(DuetTheme.mint)

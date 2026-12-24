@@ -10,6 +10,7 @@ struct AccountDetailView: View {
     let accountId: UUID
     @State private var showEditBalance = false
     @State private var balanceText = ""
+    @State private var selectedTransaction: DuetCore.Transaction?
 
     private var account: Account? {
         model.account(for: accountId)
@@ -32,7 +33,7 @@ struct AccountDetailView: View {
                         Text(acct.name)
                             .font(.title3.weight(.semibold))
                             .foregroundStyle(DuetTheme.textPrimary)
-                        Text("\(acct.institution) · \(acct.ownership.displayName(for: model.profile)) · \(acct.isManual ? "Manual" : "Synced")")
+                        Text("\(acct.institution) · \(acct.ownership.displayName(for: model.profile))")
                             .font(.caption)
                             .foregroundStyle(DuetTheme.textSecondary)
 
@@ -42,18 +43,20 @@ struct AccountDetailView: View {
                             .monospacedDigit()
                             .foregroundStyle(acct.type.isLiability ? DuetTheme.coral : DuetTheme.textPrimary)
 
-                        Button {
-                            balanceText = "\(acct.balance)"
-                            showEditBalance = true
-                        } label: {
-                            Text("Update Balance")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(DuetTheme.canvas)
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 7)
-                                .background(Capsule().fill(Color.white))
+                        if acct.isManual {
+                            Button {
+                                balanceText = "\(acct.balance)"
+                                showEditBalance = true
+                            } label: {
+                                Text("Update Balance")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(DuetTheme.canvas)
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 7)
+                                    .background(Capsule().fill(Color.white))
+                            }
+                            .padding(.top, 4)
                         }
-                        .padding(.top, 4)
                     }
                     .frame(maxWidth: .infinity)
                     .duetCard(padding: 20)
@@ -106,44 +109,64 @@ struct AccountDetailView: View {
                         SectionLabel("Recent Activity (\(accountTransactions.count))")
 
                         if accountTransactions.isEmpty {
-                            Text("No transactions logged on this account yet.")
+                            Text("No transactions yet.")
                                 .font(.caption)
                                 .foregroundStyle(DuetTheme.textSecondary)
                         } else {
-                            ForEach(Array(accountTransactions.prefix(12).enumerated()), id: \.element.id) { idx, tx in
+                            ForEach(Array(accountTransactions.prefix(25).enumerated()), id: \.element.id) { idx, tx in
                                 if idx > 0 {
                                     Divider().overlay(DuetTheme.separator)
                                 }
                                 let masked = model.isMasked(tx)
                                 let cat = model.category(for: tx.categoryId)
-                                HStack(spacing: 10) {
-                                    if masked {
-                                        SymbolBadge(systemName: "lock.fill", tint: DuetTheme.textSecondary, size: 34)
-                                    } else {
-                                        CategoryBadge(category: cat, size: 34)
+                                Button {
+                                    selectedTransaction = tx
+                                } label: {
+                                    HStack(spacing: 10) {
+                                        if masked {
+                                            SymbolBadge(systemName: "lock.fill", tint: DuetTheme.textSecondary, size: 34)
+                                        } else {
+                                            CategoryBadge(category: cat, size: 34)
+                                        }
+                                        VStack(alignment: .leading, spacing: 3) {
+                                            Text(model.displayMerchant(for: tx))
+                                                .font(.subheadline.weight(.medium))
+                                                .foregroundStyle(masked ? DuetTheme.textSecondary : DuetTheme.textPrimary)
+                                                .lineLimit(1)
+                                            HStack(spacing: 6) {
+                                                Text(tx.date.formatted(date: .abbreviated, time: .omitted))
+                                                    .font(.caption2)
+                                                    .foregroundStyle(DuetTheme.textMuted)
+                                                if masked {
+                                                    Text("Private")
+                                                        .font(.caption2.weight(.medium))
+                                                        .foregroundStyle(DuetTheme.textMuted)
+                                                } else if tx.kind == .expense {
+                                                    SplitModeBadge(
+                                                        mode: tx.split.mode,
+                                                        isReviewed: tx.isReviewed || cat.isExcludedFromBudget
+                                                    )
+                                                } else if tx.kind == .transfer {
+                                                    Text(cat.name)
+                                                        .font(.caption2.weight(.medium))
+                                                        .foregroundStyle(Color(hex: cat.colorHex))
+                                                }
+                                            }
+                                        }
+                                        Spacer()
+                                        Text(tx.kind == .income
+                                             ? model.formatCurrency(tx.amount, showSign: true)
+                                             : model.formatCurrency(tx.amount))
+                                            .font(.subheadline.weight(.semibold))
+                                            .monospacedDigit()
+                                            .foregroundStyle(
+                                                tx.kind == .income ? DuetTheme.mint
+                                                    : (tx.kind == .transfer ? DuetTheme.textSecondary : DuetTheme.textPrimary)
+                                            )
                                     }
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(model.displayMerchant(for: tx))
-                                            .font(.subheadline.weight(.medium))
-                                            .foregroundStyle(masked ? DuetTheme.textSecondary : DuetTheme.textPrimary)
-                                            .lineLimit(1)
-                                        Text(masked
-                                             ? tx.date.formatted(date: .abbreviated, time: .omitted)
-                                             : "\(tx.date.formatted(date: .abbreviated, time: .omitted)) · \(cat.name)")
-                                            .font(.caption2)
-                                            .foregroundStyle(DuetTheme.textMuted)
-                                    }
-                                    Spacer()
-                                    Text(tx.kind == .income
-                                         ? model.formatCurrency(tx.amount, showSign: true)
-                                         : model.formatCurrency(tx.amount))
-                                        .font(.subheadline.weight(.semibold))
-                                        .monospacedDigit()
-                                        .foregroundStyle(
-                                            tx.kind == .income ? DuetTheme.mint
-                                                : (tx.kind == .transfer ? DuetTheme.textSecondary : DuetTheme.textPrimary)
-                                        )
+                                    .contentShape(Rectangle())
                                 }
+                                .buttonStyle(.plain)
                             }
                         }
                     }
@@ -172,18 +195,22 @@ struct AccountDetailView: View {
                 Button("Done") { dismiss() }
             }
         }
+        .sheet(item: $selectedTransaction) { tx in
+            NavigationStack {
+                TransactionDetailView(transaction: tx)
+                    .environment(model)
+            }
+        }
         .alert("Update Balance", isPresented: $showEditBalance) {
             TextField("New balance", text: $balanceText)
                 .keyboardType(.decimalPad)
             Button("Save") {
-                if let val = Decimal(string: balanceText) {
+                if let val = Decimal(string: balanceText.replacingOccurrences(of: ",", with: "")) {
                     model.updateAccountBalance(accountId: accountId, newBalance: val)
                     DuetHaptics.success()
                 }
             }
             Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Enter the current balance to record a new net worth snapshot.")
         }
     }
 }

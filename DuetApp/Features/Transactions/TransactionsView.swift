@@ -15,7 +15,7 @@ struct TransactionsView: View {
 
     enum ActivityFilter: String, CaseIterable, Identifiable {
         case all = "All"
-        case unreviewed = "To Review"
+        case unreviewed = "Unsorted"
         case shared = "Shared"
         case solo = "Solo"
         case income = "Income"
@@ -49,7 +49,7 @@ struct TransactionsView: View {
             case .shared:
                 if tx.kind != .expense || !tx.split.mode.isSharedExperience { return false }
             case .solo:
-                if tx.kind != .expense || tx.split.mode != .personal { return false }
+                if tx.kind != .expense || !tx.isReviewed || tx.split.mode != .personal { return false }
             case .income:
                 if tx.kind != .income { return false }
             case .transfers:
@@ -140,10 +140,11 @@ struct TransactionsView: View {
                                 HStack(spacing: 12) {
                                     SymbolBadge(systemName: "rectangle.stack", tint: DuetTheme.amber, size: 34)
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text("Swipe to sort \(model.unreviewedTransactions.count) unsorted")
+                                        let count = model.unreviewedTransactions.count
+                                        Text("\(count) unsorted expense\(count == 1 ? "" : "s")")
                                             .font(.subheadline.weight(.semibold))
                                             .foregroundStyle(DuetTheme.textPrimary)
-                                        Text("Left: partner · Up: 50/50 · Right: myself")
+                                        Text("Swipe to categorize and split")
                                             .font(.caption2)
                                             .foregroundStyle(DuetTheme.textSecondary)
                                     }
@@ -266,18 +267,10 @@ struct TransactionsView: View {
         let displayedAmount = tx.kind == .transfer ? tx.amount : model.effectiveAmount(for: tx)
 
         return HStack(spacing: 12) {
-            ZStack(alignment: .topTrailing) {
-                if masked {
-                    SymbolBadge(systemName: "lock.fill", tint: DuetTheme.textSecondary, size: 38)
-                } else {
-                    CategoryBadge(category: cat, size: 38)
-                    if !tx.isReviewed && tx.kind == .expense && !cat.isExcludedFromBudget {
-                        Circle()
-                            .fill(DuetTheme.amber)
-                            .frame(width: 7, height: 7)
-                            .offset(x: 2, y: -2)
-                    }
-                }
+            if masked {
+                SymbolBadge(systemName: "lock.fill", tint: DuetTheme.textSecondary, size: 38)
+            } else {
+                CategoryBadge(category: cat, size: 38)
             }
 
             VStack(alignment: .leading, spacing: 3) {
@@ -305,7 +298,10 @@ struct TransactionsView: View {
                             .padding(.vertical, 2.5)
                             .background(Capsule().fill(DuetTheme.surfaceElevated))
                     } else if tx.kind == .expense {
-                        SplitModeBadge(mode: tx.split.mode)
+                        SplitModeBadge(
+                            mode: tx.split.mode,
+                            isReviewed: tx.isReviewed || cat.isExcludedFromBudget
+                        )
                     } else if tx.kind == .transfer {
                         Text(cat.name)
                             .font(.caption2.weight(.medium))
@@ -313,6 +309,11 @@ struct TransactionsView: View {
                             .padding(.horizontal, 7)
                             .padding(.vertical, 2.5)
                             .background(Capsule().fill(Color(hex: cat.colorHex).opacity(0.14)))
+                    }
+                    if tx.isPending && !masked {
+                        Text("Pending")
+                            .font(.caption2)
+                            .foregroundStyle(DuetTheme.textMuted)
                     }
                 }
             }

@@ -508,7 +508,7 @@ struct OnboardingView: View {
                 Text("Connect sync & banks")
                     .font(.title2.weight(.bold))
                     .foregroundStyle(DuetTheme.textPrimary)
-                Text("Link your free Cloudflare Worker so both iPhones stay synced and Plaid can pull your accounts.")
+                Text("Sync your household across both iPhones and connect bank accounts.")
                     .font(.subheadline)
                     .foregroundStyle(DuetTheme.textSecondary)
             }
@@ -560,7 +560,7 @@ struct OnboardingView: View {
             } else {
                 VStack(alignment: .leading, spacing: 14) {
                     labeledField(
-                        label: "CLOUDFLARE WORKER URL",
+                        label: "SERVER URL",
                         placeholder: "https://duet-sync.duet-core.workers.dev",
                         text: $workerURLInput,
                         disableAutocap: true,
@@ -570,10 +570,10 @@ struct OnboardingView: View {
                     Divider().overlay(DuetTheme.separator)
 
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("SIGNUP PASSPHRASE (IF CONFIGURED)")
+                        Text("PASSPHRASE (OPTIONAL)")
                             .font(.caption2.weight(.semibold))
                             .foregroundStyle(DuetTheme.textMuted)
-                        SecureField("Optional DUET_SIGNUP_SECRET", text: $signupSecret)
+                        SecureField("Passphrase", text: $signupSecret)
                             .font(.subheadline)
                             .padding(12)
                             .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(DuetTheme.surfaceElevated))
@@ -608,7 +608,7 @@ struct OnboardingView: View {
                         step = .ready
                     }
                 } label: {
-                    Text("Skip for now (use offline on this iPhone)")
+                    Text("Skip for now")
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(DuetTheme.textSecondary)
                         .frame(maxWidth: .infinity)
@@ -626,14 +626,14 @@ struct OnboardingView: View {
                 Text("Join your partner")
                     .font(.title2.weight(.bold))
                     .foregroundStyle(DuetTheme.textPrimary)
-                Text("Enter the Cloudflare Worker URL and the DUET-... invite code from your partner's iPhone.")
+                Text("Enter your server URL and invite code.")
                     .font(.subheadline)
                     .foregroundStyle(DuetTheme.textSecondary)
             }
 
             VStack(alignment: .leading, spacing: 14) {
                 labeledField(
-                    label: "CLOUDFLARE WORKER URL",
+                    label: "SERVER URL",
                     placeholder: "https://duet-sync.duet-core.workers.dev",
                     text: $workerURLInput,
                     disableAutocap: true,
@@ -758,7 +758,7 @@ struct OnboardingView: View {
                         finishCreateFlow()
                         openBanks()
                     } label: {
-                        Label("Connect First Bank (Plaid)", systemImage: "building.columns")
+                        Label("Connect First Bank", systemImage: "building.columns")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(DuetTheme.canvas)
                             .frame(maxWidth: .infinity)
@@ -794,7 +794,7 @@ struct OnboardingView: View {
                     Text("Require \(lockManager.biometryDisplayName)")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(DuetTheme.textPrimary)
-                    Text("Locks Duet & hides balances in the app switcher")
+                    Text("Lock app and hide balances")
                         .font(.caption)
                         .foregroundStyle(DuetTheme.textSecondary)
                 }

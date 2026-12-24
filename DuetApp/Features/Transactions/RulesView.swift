@@ -19,17 +19,11 @@ struct RulesView: View {
         NavigationStack {
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 14) {
-                    Text("Rules automatically categorize and split incoming expenses (Plaid, CSV, or manual) whenever a merchant matches.")
-                        .font(.caption)
-                        .foregroundStyle(DuetTheme.textSecondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .duetCard(padding: 14)
-
                     VStack(alignment: .leading, spacing: 12) {
                         SectionLabel("Active Rules (\(model.data.rules.count))")
 
                         if model.data.rules.isEmpty {
-                            Text("No auto-split rules yet. Tap + to create one (for example, auto-split Trader Joe's 50/50).")
+                            Text("No rules yet. Tap + to auto-categorize or split matching merchants.")
                                 .font(.caption)
                                 .foregroundStyle(DuetTheme.textSecondary)
                                 .padding(.vertical, 4)
@@ -110,7 +104,6 @@ struct RulesView: View {
                             label: "Merchant Keyword",
                             placeholder: "e.g. trader joe",
                             text: $pattern,
-                            helper: "Case-insensitive text to match against transaction names.",
                             disableAutocap: true
                         )
 
@@ -172,7 +165,7 @@ struct RulesView: View {
 
                         Divider().overlay(DuetTheme.separator)
 
-                        Toggle("Skip Swipe-to-Sort (auto-review)", isOn: $autoReview)
+                        Toggle("Mark as sorted", isOn: $autoReview)
                             .font(.subheadline)
                             .foregroundStyle(DuetTheme.textPrimary)
                             .tint(DuetTheme.mint)

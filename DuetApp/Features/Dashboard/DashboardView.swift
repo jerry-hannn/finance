@@ -173,10 +173,10 @@ struct DashboardView: View {
                         SymbolBadge(systemName: "rectangle.stack", tint: DuetTheme.amber, size: 36)
 
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Swipe to sort \(unreviewed) expense\(unreviewed == 1 ? "" : "s")")
+                            Text("\(unreviewed) unsorted expense\(unreviewed == 1 ? "" : "s")")
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(DuetTheme.textPrimary)
-                            Text("Left: partner · Up: 50/50 · Right: myself")
+                            Text("Swipe to categorize and split")
                                 .font(.caption)
                                 .foregroundStyle(DuetTheme.textSecondary)
                         }

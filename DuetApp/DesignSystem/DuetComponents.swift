@@ -115,23 +115,25 @@ struct PartnerAvatar: View {
     }
 }
 
-/// Understated tag showing how an expense is split.
+/// Understated tag showing how an expense is split (or "Unsorted" until reviewed).
 struct SplitModeBadge: View {
     let mode: SplitMode
+    var isReviewed: Bool = true
 
     var body: some View {
-        Text(mode.shortBadge)
+        Text(isReviewed ? mode.shortBadge : "Unsorted")
             .font(.caption2.weight(.medium))
             .foregroundStyle(badgeColor)
             .padding(.horizontal, 7)
             .padding(.vertical, 2.5)
             .background(
                 Capsule()
-                    .fill(badgeColor.opacity(0.12))
+                    .fill(badgeColor.opacity(isReviewed ? 0.12 : 0.15))
             )
     }
 
     private var badgeColor: Color {
+        guard isReviewed else { return DuetTheme.amber }
         switch mode {
         case .personal: return DuetTheme.textSecondary
         case .even: return DuetTheme.mint

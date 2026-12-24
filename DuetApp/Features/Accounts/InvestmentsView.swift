@@ -226,9 +226,8 @@ struct EditHoldingSheet: View {
                         DuetCurrencyField(label: "Shares / Quantity", prefix: "", placeholder: "0", text: $sharesText)
                         DuetCurrencyField(
                             label: "Average Cost Basis (Per Share)",
-                            placeholder: holding.hasCostBasis ? "0.00" : "Not reported by bank — enter to track P/L",
-                            text: $costText,
-                            helper: holding.hasCostBasis ? nil : "Workplace 401(k) plans often omit cost basis via Plaid. Enter your average cost per share once and Duet will preserve it across future syncs."
+                            placeholder: holding.hasCostBasis ? "0.00" : "Optional",
+                            text: $costText
                         )
                         DuetCurrencyField(label: "Current Market Price", placeholder: "0.00", text: $priceText)
                     }
