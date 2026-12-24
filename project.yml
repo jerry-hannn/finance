@@ -25,9 +25,13 @@ targets:
     deploymentTarget: "17.0"
     sources:
       - path: DuetApp
+        excludes:
+          - Config/**
+    configFiles:
+      Debug: DuetApp/Config/Duet.xcconfig
+      Release: DuetApp/Config/Duet.xcconfig
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.duetmoney.duet
         INFOPLIST_FILE: DuetApp/App/Info.plist
         SWIFT_VERSION: "5.9"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon

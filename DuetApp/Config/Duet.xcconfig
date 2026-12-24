@@ -1,0 +1,6 @@
+// Default Duet app configuration (committed to git).
+// Put personal Xcode signing overrides in DuetApp/Config/LocalSigning.xcconfig (gitignored).
+PRODUCT_BUNDLE_IDENTIFIER = com.duetmoney.duet
+
+// Optional local signing override (ignored if file does not exist)
+#include? "LocalSigning.xcconfig"

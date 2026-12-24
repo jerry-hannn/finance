@@ -158,6 +158,7 @@
 		6B724167F4D74D976012A58C /* DateHelpers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "DateHelpers.swift"; path = "Packages/DuetCore/Sources/DuetCore/Utilities/DateHelpers.swift"; sourceTree = SOURCE_ROOT; };
 		1BE0E512F0DADBD54C3042FC /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = Assets.xcassets; path = DuetApp/Assets.xcassets; sourceTree = SOURCE_ROOT; };
 		30FE55748BFCC77C46B41CB5 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = Info.plist; path = DuetApp/App/Info.plist; sourceTree = SOURCE_ROOT; };
+		A1B2C3D4E5F60123456789D1 /* Duet.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Duet.xcconfig; path = DuetApp/Config/Duet.xcconfig; sourceTree = SOURCE_ROOT; };
 		E23D85A170ABE90EF7B87997 /* Duet.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Duet.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		682127750D4C14F68FCBDC74 /* libDuetCore.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libDuetCore.a; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -197,6 +198,7 @@
 			children = (
 				1BE0E512F0DADBD54C3042FC /* Assets.xcassets */,
 				30FE55748BFCC77C46B41CB5 /* Info.plist */,
+				A1B2C3D4E5F60123456789D1 /* Duet.xcconfig */,
 				BC9B67CB9EE250E5F472C40D /* App */,
 				972A5D69840618057B3C6952 /* DesignSystem */,
 				E4775CDBE097A344B1526572 /* Features/Accounts */,
@@ -611,6 +613,7 @@
 		};
 		B6845773B19C39C9107F4D2F /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = A1B2C3D4E5F60123456789D1 /* Duet.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
@@ -625,7 +628,6 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.duetmoney.duet;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.9;
@@ -635,6 +637,7 @@
 		};
 		052753BD77FFE8D8DC006E06 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = A1B2C3D4E5F60123456789D1 /* Duet.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
@@ -649,7 +652,6 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.duetmoney.duet;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.9;

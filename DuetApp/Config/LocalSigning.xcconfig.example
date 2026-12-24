@@ -1,0 +1,4 @@
+// Copy this file to LocalSigning.xcconfig (in DuetApp/Config/) and fill in your personal values.
+// LocalSigning.xcconfig is gitignored so git pull will never overwrite your Bundle ID or Team.
+DEVELOPMENT_TEAM = YOUR_APPLE_TEAM_ID
+PRODUCT_BUNDLE_IDENTIFIER = com.yourname.duet
