@@ -894,7 +894,7 @@ final class PhaseTwoPlaidTests: XCTestCase {
         )
 
         let store = DuetStore(data: legacyWorkspace)
-        XCTAssertEqual(store.data.schemaVersion, 3)
+        XCTAssertGreaterThanOrEqual(store.data.schemaVersion, 4)
         XCTAssertTrue(store.data.categories.contains { $0.id == DefaultCategories.investmentsId })
         XCTAssertTrue(store.data.categories.contains { $0.id == DefaultCategories.creditCardPaymentId })
         XCTAssertTrue(store.data.categories.contains { $0.id == DefaultCategories.otherId })
@@ -1140,5 +1140,228 @@ final class PhaseTwoPlaidTests: XCTestCase {
             categories: store.data.categories
         )
         XCTAssertEqual(keywordMapped, DefaultCategories.entertainmentId)
+    }
+
+    func testTwoPhoneConcurrentPlaidIngestDeduplicatesSameExternalIdAccountsAndTransactions() {
+        let biltFeed = PlaidFeedPayload(
+            accounts: [
+                PlaidSyncedAccount(
+                    accountId: "bilt_acct_1",
+                    itemId: "item_bilt",
+                    partnerRole: .partnerA,
+                    institutionName: "Bilt",
+                    name: "Bilt Mastercard",
+                    officialName: nil,
+                    mask: "4421",
+                    type: "credit",
+                    subtype: "credit card",
+                    currentBalance: 450,
+                    availableBalance: 9550,
+                    creditLimit: 10000,
+                    isoCurrencyCode: "USD",
+                    updatedAt: "2026-12-24T20:00:00Z"
+                )
+            ],
+            transactions: [
+                PlaidSyncedTransaction(
+                    transactionId: "ORYqoBO3boc34y1vNDp8hPMY9LYmJ5tppM50w",
+                    itemId: "item_bilt",
+                    accountId: "bilt_acct_1",
+                    partnerRole: .partnerA,
+                    pendingTransactionId: nil,
+                    date: "2026-12-24",
+                    name: "GoDaddy",
+                    merchantName: "GoDaddy",
+                    amount: 4.99,
+                    pending: false,
+                    categoryPrimary: "GENERAL_SERVICES",
+                    categoryDetailed: nil
+                )
+            ]
+        )
+
+        // Simulate Jerry's phone and Alyssa's phone both ingesting the same Plaid feed independently
+        let jerryStore = DuetStore(data: DuetWorkspaceData(profile: CoupleProfile(activeUserRole: .partnerA)))
+        let alyssaStore = DuetStore(data: DuetWorkspaceData(profile: CoupleProfile(activeUserRole: .partnerB)))
+
+        jerryStore.ingestPlaidFeed(biltFeed)
+        alyssaStore.ingestPlaidFeed(biltFeed)
+
+        // Jerry swipes GoDaddy 50/50 while Alyssa's phone still has it unreviewed under a different UUID
+        let jerryGoDaddyId = jerryStore.data.transactions[0].id
+        let alyssaGoDaddyId = alyssaStore.data.transactions[0].id
+        XCTAssertNotEqual(jerryGoDaddyId, alyssaGoDaddyId)
+        jerryStore.quickUpdateSplit(transactionId: jerryGoDaddyId, mode: .even)
+
+        let merged = WorkspaceMerger.merge(local: alyssaStore.data, remote: jerryStore.data)
+
+        // Exactly 1 Bilt account and 1 GoDaddy transaction survive; Jerry's 50/50 swipe decision is preserved;
+        // duplicate account & transaction UUIDs are tombstoned so they never resurrect.
+        XCTAssertEqual(merged.accounts.count, 1)
+        XCTAssertEqual(merged.transactions.count, 1)
+        XCTAssertEqual(merged.transactions[0].merchant, "GoDaddy")
+        XCTAssertEqual(merged.transactions[0].split.mode, .even)
+        XCTAssertTrue(merged.transactions[0].isReviewed)
+        XCTAssertEqual(merged.transactions[0].accountId, merged.accounts[0].id)
+        XCTAssertTrue(merged.deletedRecordIds.contains(alyssaGoDaddyId))
+    }
+
+    func testSchemaV4MigrationSelfHealsExistingDuplicateSyncedTransactionsAndTriggersPush() {
+        let acctId = UUID()
+        let biltAcct = Account(
+            id: acctId,
+            name: "Bilt Mastercard",
+            institution: "Bilt",
+            type: .creditCard,
+            ownership: .partnerA,
+            balance: 450,
+            isManual: false,
+            externalProviderId: "bilt_acct_1"
+        )
+        let dup1 = Transaction(
+            date: DateHelpers.date(year: 2026, month: 12, day: 24),
+            merchant: "GoDaddy",
+            amount: 4.99,
+            kind: .expense,
+            categoryId: DefaultCategories.otherId,
+            accountId: acctId,
+            paidBy: .partnerA,
+            split: .personal,
+            isReviewed: false,
+            externalId: "ORYqoBO3boc34y1vNDp8hPMY9LYmJ5tppM50w"
+        )
+        let dup2 = Transaction(
+            date: DateHelpers.date(year: 2026, month: 12, day: 24),
+            merchant: "GoDaddy",
+            amount: 4.99,
+            kind: .expense,
+            categoryId: DefaultCategories.otherId,
+            accountId: acctId,
+            paidBy: .partnerA,
+            split: .even,
+            isReviewed: true,
+            externalId: "ORYqoBO3boc34y1vNDp8hPMY9LYmJ5tppM50w"
+        )
+
+        let legacyV3 = DuetWorkspaceData(
+            schemaVersion: 3,
+            accounts: [biltAcct],
+            categories: DefaultCategories.all,
+            transactions: [dup1, dup2]
+        )
+
+        let store = DuetStore(data: legacyV3)
+        XCTAssertEqual(store.data.schemaVersion, 4)
+        XCTAssertTrue(store.consumeDidMigrateOnLoad())
+        XCTAssertFalse(store.consumeDidMigrateOnLoad())
+        XCTAssertEqual(store.data.transactions.count, 1)
+        XCTAssertEqual(store.data.transactions[0].id, dup2.id)
+        XCTAssertEqual(store.data.transactions[0].split.mode, .even)
+        XCTAssertTrue(store.data.deletedRecordIds.contains(dup1.id))
+    }
+
+    func testUnlinkedPendingToPostedUpgradesInPlaceWhileDistinctPostedChargesStaySeparate() {
+        let store = DuetStore(data: DuetWorkspaceData(accounts: [], categories: DefaultCategories.all))
+        let biltAccount = PlaidSyncedAccount(
+            accountId: "bilt_acct_1",
+            itemId: "item_bilt",
+            partnerRole: .partnerA,
+            institutionName: "Bilt",
+            name: "Bilt Mastercard",
+            officialName: nil,
+            mask: "4421",
+            type: "credit",
+            subtype: "credit card",
+            currentBalance: 100,
+            availableBalance: 9900,
+            creditLimit: 10000,
+            isoCurrencyCode: "USD",
+            updatedAt: "2026-12-24T20:00:00Z"
+        )
+
+        // 1. Pending charge arrives on Dec 19 with processor-prefixed name
+        store.ingestPlaidFeed(PlaidFeedPayload(
+            accounts: [biltAccount],
+            transactions: [
+                PlaidSyncedTransaction(
+                    transactionId: "tx_pending_gd",
+                    itemId: "item_bilt",
+                    accountId: "bilt_acct_1",
+                    partnerRole: .partnerA,
+                    pendingTransactionId: nil,
+                    date: "2026-12-19",
+                    name: "DNH*GODADDY#32849",
+                    merchantName: nil,
+                    amount: 4.99,
+                    pending: true,
+                    categoryPrimary: "GENERAL_SERVICES",
+                    categoryDetailed: nil
+                )
+            ]
+        ))
+        let pendingLocalId = store.data.transactions[0].id
+        store.quickUpdateSplit(transactionId: pendingLocalId, mode: .even)
+
+        // 2. Five days later, Bilt posts GoDaddy.com WITHOUT pendingTransactionId, AND two distinct posted coffees arrive on Dec 22 & Dec 23
+        store.ingestPlaidFeed(PlaidFeedPayload(
+            accounts: [biltAccount],
+            transactions: [
+                PlaidSyncedTransaction(
+                    transactionId: "tx_posted_gd",
+                    itemId: "item_bilt",
+                    accountId: "bilt_acct_1",
+                    partnerRole: .partnerA,
+                    pendingTransactionId: nil,
+                    date: "2026-12-24",
+                    name: "GoDaddy.com",
+                    merchantName: "GoDaddy.com",
+                    amount: 4.99,
+                    pending: false,
+                    categoryPrimary: "GENERAL_SERVICES",
+                    categoryDetailed: nil
+                ),
+                PlaidSyncedTransaction(
+                    transactionId: "tx_coffee_1",
+                    itemId: "item_bilt",
+                    accountId: "bilt_acct_1",
+                    partnerRole: .partnerA,
+                    pendingTransactionId: nil,
+                    date: "2026-12-22",
+                    name: "BLUE BOTTLE COFFEE",
+                    merchantName: "Blue Bottle Coffee",
+                    amount: 5.50,
+                    pending: false,
+                    categoryPrimary: "FOOD_AND_DRINK",
+                    categoryDetailed: "FOOD_AND_DRINK_COFFEE"
+                ),
+                PlaidSyncedTransaction(
+                    transactionId: "tx_coffee_2",
+                    itemId: "item_bilt",
+                    accountId: "bilt_acct_1",
+                    partnerRole: .partnerA,
+                    pendingTransactionId: nil,
+                    date: "2026-12-23",
+                    name: "BLUE BOTTLE COFFEE",
+                    merchantName: "Blue Bottle Coffee",
+                    amount: 5.50,
+                    pending: false,
+                    categoryPrimary: "FOOD_AND_DRINK",
+                    categoryDetailed: "FOOD_AND_DRINK_COFFEE"
+                )
+            ],
+            removedTransactionIds: ["tx_pending_gd"]
+        ))
+
+        // GoDaddy upgraded in place (not duplicated, not deleted by removedTransactionIds, 50/50 split preserved!)
+        let godaddyRows = store.data.transactions.filter { $0.merchant.lowercased().contains("godaddy") }
+        XCTAssertEqual(godaddyRows.count, 1)
+        XCTAssertEqual(godaddyRows[0].id, pendingLocalId)
+        XCTAssertEqual(godaddyRows[0].externalId, "tx_posted_gd")
+        XCTAssertFalse(godaddyRows[0].isPending)
+        XCTAssertEqual(godaddyRows[0].split.mode, .even)
+
+        // Both distinct posted Blue Bottle coffees are preserved!
+        let coffeeRows = store.data.transactions.filter { $0.merchant.lowercased().contains("blue bottle") }
+        XCTAssertEqual(coffeeRows.count, 2)
     }
 }

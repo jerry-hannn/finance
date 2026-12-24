@@ -491,6 +491,13 @@ public enum TransactionIngestionEngine {
         return .accepted(finalTx)
     }
 
+    private static let genericMerchantTokens: Set<String> = [
+        "dnh", "tst", "sq", "sp", "pp", "paypal", "apl", "apple", "amz", "pos",
+        "ach", "com", "net", "org", "inc", "llc", "corp", "card", "payment",
+        "online", "store", "shop", "purchase", "debit", "credit", "bill", "pay",
+        "www", "http", "https", "usa", "the", "and"
+    ]
+
     private static func findDuplicate(
         date: Date,
         merchant: String,
@@ -501,17 +508,22 @@ public enum TransactionIngestionEngine {
         calendar: Calendar
     ) -> Transaction? {
         let normalizedIncoming = normalizeMerchant(merchant)
+        let incomingBrandTokens = distinctiveMerchantTokens(merchant)
         for candidate in existing {
             guard CurrencyFormatter.roundCents(candidate.amount) == amount else { continue }
             let dayDiff = abs(DateHelpers.daysBetween(candidate.date, date, calendar: calendar))
-            guard dayDiff <= 3 else { continue }
+            let maxDays = candidate.isPending ? 7 : 3
+            guard dayDiff <= maxDays else { continue }
             let sameOwnerOrAccount = (candidate.accountId == accountId || candidate.paidBy == paidBy)
             guard sameOwnerOrAccount else { continue }
 
             let normalizedCandidate = normalizeMerchant(candidate.merchant)
+            let candidateBrandTokens = distinctiveMerchantTokens(candidate.merchant)
+            let sharesBrandToken = !incomingBrandTokens.isEmpty && !incomingBrandTokens.isDisjoint(with: candidateBrandTokens)
+
             if normalizedIncoming == normalizedCandidate
-                || normalizedIncoming.contains(normalizedCandidate)
-                || normalizedCandidate.contains(normalizedIncoming)
+                || (!normalizedIncoming.isEmpty && !normalizedCandidate.isEmpty && (normalizedIncoming.contains(normalizedCandidate) || normalizedCandidate.contains(normalizedIncoming)))
+                || sharesBrandToken
                 || (dayDiff == 0 && candidate.accountId == accountId) {
                 return candidate
             }
@@ -525,6 +537,17 @@ public enum TransactionIngestionEngine {
             .filter { !$0.isEmpty }
             .prefix(2)
             .joined(separator: " ")
+    }
+
+    private static func distinctiveMerchantTokens(_ raw: String) -> Set<String> {
+        let tokens = raw.lowercased()
+            .components(separatedBy: CharacterSet.alphanumerics.inverted)
+            .filter { token in
+                token.count >= 4
+                    && !genericMerchantTokens.contains(token)
+                    && token.contains(where: \.isLetter)
+            }
+        return Set(tokens)
     }
 
     /// Maps Plaid's `personal_finance_category` onto Duet categories, falling back to merchant keyword heuristics

@@ -194,7 +194,8 @@ struct DuetApp: App {
                 }
 
                 if backendSync.isConfigured {
-                    Task { await backendSync.syncAll(model: model, forcePush: false) }
+                    let shouldForcePush = model.consumeDidMigrateOnLoad()
+                    Task { await backendSync.syncAll(model: model, forcePush: shouldForcePush) }
                     backendSync.startForegroundPolling(model: model)
                 }
                 #if canImport(UIKit) && canImport(CloudKit)

@@ -435,6 +435,10 @@ public final class DuetAppModel {
         syncFromStore()
     }
 
+    public func consumeDidMigrateOnLoad() -> Bool {
+        store.consumeDidMigrateOnLoad()
+    }
+
     public func reloadFromDiskIfNeeded() {
         if store.reloadFromDiskIfNewer() {
             syncFromStore(notifySync: false)

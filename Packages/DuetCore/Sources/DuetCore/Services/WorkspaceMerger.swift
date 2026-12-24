@@ -55,7 +55,7 @@ public enum WorkspaceMerger {
             deleted: combinedDeleted
         )
 
-        // Holdings: union by ID (and deduplicate synced Plaid holdings by externalId), prefer newer `lastUpdated`.
+        // Holdings: union by ID, prefer newer `lastUpdated`.
         let mergedHoldings = mergeHoldings(
             local: local.holdings,
             remote: remote.holdings,
@@ -114,7 +114,7 @@ public enum WorkspaceMerger {
             preferRemoteOnTie: remote.lastModifiedAt > local.lastModifiedAt
         )
 
-        return DuetWorkspaceData(
+        let rawMerged = DuetWorkspaceData(
             schemaVersion: max(local.schemaVersion, remote.schemaVersion),
             lastModifiedAt: max(local.lastModifiedAt, remote.lastModifiedAt),
             deletedRecordIds: combinedDeleted,
@@ -129,6 +129,215 @@ public enum WorkspaceMerger {
             goals: mergedGoals,
             rules: mergedRules
         )
+
+        return deduplicateSyncedRecords(in: rawMerged).workspace
+    }
+
+    /// Deterministically collapses duplicate bank-synced Accounts (`externalProviderId`),
+    /// Transactions (`externalId` and `pendingExternalId` -> `externalId` pairs), and
+    /// Holdings (`externalId`) that can arise when two paired phones ingest the same bank feed
+    /// concurrently under different local UUIDs. Remaps any account references and tombstones
+    /// loser UUIDs so duplicates never resurrect across devices.
+    public static func deduplicateSyncedRecords(
+        in workspace: DuetWorkspaceData
+    ) -> (workspace: DuetWorkspaceData, removedCount: Int) {
+        var result = workspace
+        var removedCount = 0
+
+        // 1. Deduplicate Accounts sharing the same non-empty `externalProviderId`
+        var canonicalAccountByExt: [String: Account] = [:]
+        var manualAccounts: [Account] = []
+        var accountIdRemap: [UUID: UUID] = [:]
+
+        for account in result.accounts {
+            guard let ext = account.externalProviderId, !ext.isEmpty else {
+                manualAccounts.append(account)
+                continue
+            }
+            if let existing = canonicalAccountByExt[ext] {
+                let (winner, loser) = mergeDuplicateAccounts(existing, account)
+                canonicalAccountByExt[ext] = winner
+                accountIdRemap[loser.id] = winner.id
+                result.deletedRecordIds.insert(loser.id)
+                removedCount += 1
+            } else {
+                canonicalAccountByExt[ext] = account
+            }
+        }
+
+        if !accountIdRemap.isEmpty {
+            result.accounts = manualAccounts + canonicalAccountByExt.values.sorted { $0.id.uuidString < $1.id.uuidString }
+            for idx in result.transactions.indices {
+                if let mapped = accountIdRemap[result.transactions[idx].accountId] {
+                    result.transactions[idx].accountId = mapped
+                }
+            }
+            for idx in result.holdings.indices {
+                if let mapped = accountIdRemap[result.holdings[idx].accountId] {
+                    result.holdings[idx].accountId = mapped
+                }
+            }
+            for idx in result.recurringItems.indices {
+                if let mapped = accountIdRemap[result.recurringItems[idx].accountId] {
+                    result.recurringItems[idx].accountId = mapped
+                }
+            }
+        }
+
+        // 2. Deduplicate Transactions sharing the same non-empty `externalId`
+        var canonicalTxByExt: [String: Transaction] = [:]
+        var manualTransactions: [Transaction] = []
+        var txRemovedCount = 0
+
+        for tx in result.transactions {
+            guard let ext = tx.externalId, !ext.isEmpty else {
+                manualTransactions.append(tx)
+                continue
+            }
+            if let existing = canonicalTxByExt[ext] {
+                let (winner, loserId) = mergeDuplicateTransactions(existing, tx)
+                canonicalTxByExt[ext] = winner
+                result.deletedRecordIds.insert(loserId)
+                txRemovedCount += 1
+            } else {
+                canonicalTxByExt[ext] = tx
+            }
+        }
+
+        // 2b. Collapse pending -> posted pairs where one phone upgraded pending to posted
+        // while the other phone still had the older pending transaction under another UUID.
+        let postedWithPendingLink = canonicalTxByExt.values.filter { tx in
+            guard let pendingExt = tx.pendingExternalId, !pendingExt.isEmpty else { return false }
+            return pendingExt != tx.externalId
+        }
+        for posted in postedWithPendingLink {
+            guard let postedExt = posted.externalId,
+                  let pendingExt = posted.pendingExternalId,
+                  let stalePending = canonicalTxByExt[pendingExt],
+                  let currentPosted = canonicalTxByExt[postedExt] else {
+                continue
+            }
+            let (winner, loserId) = mergeDuplicateTransactions(currentPosted, stalePending)
+            canonicalTxByExt.removeValue(forKey: pendingExt)
+            canonicalTxByExt[postedExt] = winner
+            result.deletedRecordIds.insert(loserId)
+            txRemovedCount += 1
+        }
+
+        if txRemovedCount > 0 {
+            removedCount += txRemovedCount
+            result.transactions = (manualTransactions + Array(canonicalTxByExt.values))
+                .sorted { $0.date > $1.date }
+        }
+
+        // 3. Deduplicate Holdings sharing the same non-empty `externalId`
+        var canonicalHoldingByExt: [String: InvestmentHolding] = [:]
+        var manualHoldings: [InvestmentHolding] = []
+        var holdingRemoved = 0
+
+        for holding in result.holdings {
+            guard let ext = holding.externalId, !ext.isEmpty else {
+                manualHoldings.append(holding)
+                continue
+            }
+            if let existing = canonicalHoldingByExt[ext] {
+                let pickIncoming: Bool
+                if holding.lastUpdated != existing.lastUpdated {
+                    pickIncoming = holding.lastUpdated > existing.lastUpdated
+                } else {
+                    pickIncoming = holding.id.uuidString < existing.id.uuidString
+                }
+                if pickIncoming {
+                    result.deletedRecordIds.insert(existing.id)
+                    canonicalHoldingByExt[ext] = holding
+                } else {
+                    result.deletedRecordIds.insert(holding.id)
+                }
+                holdingRemoved += 1
+            } else {
+                canonicalHoldingByExt[ext] = holding
+            }
+        }
+
+        if holdingRemoved > 0 {
+            removedCount += holdingRemoved
+            result.holdings = manualHoldings + canonicalHoldingByExt.values.sorted { $0.id.uuidString < $1.id.uuidString }
+        }
+
+        return (result, removedCount)
+    }
+
+    private static func mergeDuplicateAccounts(_ lhs: Account, _ rhs: Account) -> (winner: Account, loser: Account) {
+        let preferRhs: Bool
+        if lhs.lastSyncedAt != rhs.lastSyncedAt {
+            preferRhs = rhs.lastSyncedAt > lhs.lastSyncedAt
+        } else if lhs.balanceHistory.count != rhs.balanceHistory.count {
+            preferRhs = rhs.balanceHistory.count > lhs.balanceHistory.count
+        } else {
+            preferRhs = rhs.id.uuidString < lhs.id.uuidString
+        }
+
+        var winner = preferRhs ? rhs : lhs
+        let loser = preferRhs ? lhs : rhs
+
+        var historyById: [UUID: BalanceSnapshot] = [:]
+        for snap in loser.balanceHistory { historyById[snap.id] = snap }
+        for snap in winner.balanceHistory { historyById[snap.id] = snap }
+        winner.balanceHistory = historyById.values.sorted { $0.date < $1.date }
+
+        if winner.mask == nil { winner.mask = loser.mask }
+        if winner.creditLimit == nil { winner.creditLimit = loser.creditLimit }
+        if winner.plaidItemId == nil { winner.plaidItemId = loser.plaidItemId }
+
+        return (winner, loser)
+    }
+
+    private static func mergeDuplicateTransactions(_ lhs: Transaction, _ rhs: Transaction) -> (winner: Transaction, loserId: UUID) {
+        // Choose canonical ID & user-curated state (prefer reviewed copy over unreviewed; then newer updatedAt; deterministic UUID tie-break).
+        let preferRhsForUserState: Bool
+        if lhs.isReviewed != rhs.isReviewed {
+            preferRhsForUserState = rhs.isReviewed
+        } else if lhs.updatedAt != rhs.updatedAt {
+            preferRhsForUserState = rhs.updatedAt > lhs.updatedAt
+        } else if lhs.isPending != rhs.isPending {
+            preferRhsForUserState = !rhs.isPending
+        } else {
+            preferRhsForUserState = rhs.id.uuidString < lhs.id.uuidString
+        }
+
+        var winner = preferRhsForUserState ? rhs : lhs
+        let loser = preferRhsForUserState ? lhs : rhs
+
+        // Always adopt posted bank facts (externalId, pending state, posted date, amount, merchant)
+        // when one copy is posted and the other is still pending, while preserving the user's swipe decision!
+        if winner.isPending && !loser.isPending {
+            let previousPendingExt = winner.externalId
+            winner.externalId = loser.externalId ?? winner.externalId
+            winner.pendingExternalId = loser.pendingExternalId ?? previousPendingExt
+            winner.isPending = false
+            winner.amount = loser.amount
+            winner.date = loser.date
+            winner.merchant = loser.merchant
+        } else if winner.pendingExternalId == nil, let otherPending = loser.pendingExternalId {
+            winner.pendingExternalId = otherPending
+        }
+
+        // Union reactions, tags, and non-empty notes
+        var reactionsById: [UUID: PartnerReaction] = [:]
+        for r in loser.reactions { reactionsById[r.id] = r }
+        for r in winner.reactions { reactionsById[r.id] = r }
+        winner.reactions = reactionsById.values.sorted { $0.createdAt < $1.createdAt }
+
+        if !loser.tags.isEmpty {
+            let combinedTags = Array(Set(winner.tags).union(loser.tags)).sorted()
+            winner.tags = combinedTags
+        }
+        if winner.notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !loser.notes.isEmpty {
+            winner.notes = loser.notes
+        }
+        winner.updatedAt = max(lhs.updatedAt, rhs.updatedAt)
+
+        return (winner, loser.id)
     }
 
     private static func mergeTransactions(
@@ -225,29 +434,13 @@ public enum WorkspaceMerger {
         remote: [InvestmentHolding],
         deleted: Set<UUID>
     ) -> [InvestmentHolding] {
-        let byId = mergeByTimestamp(
+        mergeByTimestamp(
             local: local,
             remote: remote,
             deleted: deleted,
             id: \.id,
             timestamp: \.lastUpdated
         )
-        var dedupedByExternal: [String: InvestmentHolding] = [:]
-        var manual: [InvestmentHolding] = []
-        for holding in byId {
-            if let ext = holding.externalId, !ext.isEmpty {
-                if let existing = dedupedByExternal[ext] {
-                    if holding.lastUpdated > existing.lastUpdated {
-                        dedupedByExternal[ext] = holding
-                    }
-                } else {
-                    dedupedByExternal[ext] = holding
-                }
-            } else {
-                manual.append(holding)
-            }
-        }
-        return manual + Array(dedupedByExternal.values)
     }
 
     private static func mergeByTimestamp<T>(

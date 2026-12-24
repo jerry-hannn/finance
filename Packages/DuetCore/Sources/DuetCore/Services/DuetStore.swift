@@ -49,7 +49,7 @@ public struct DuetWorkspaceData: Codable, Equatable, Sendable {
     public var rules: [TransactionRule]
 
     public init(
-        schemaVersion: Int = 3,
+        schemaVersion: Int = 4,
         lastModifiedAt: Date = Date(),
         deletedRecordIds: Set<UUID> = [],
         profile: CoupleProfile = CoupleProfile(),
@@ -132,14 +132,22 @@ public final class DuetRepository: Sendable {
 /// Fidelity CMA & CC payment cleaning, two-phone merging, account reconciliation, and persistence.
 public final class DuetStore {
     public private(set) var data: DuetWorkspaceData
+    public private(set) var didMigrateOnLoad: Bool = false
     private let repository: DuetRepository?
 
     public init(data: DuetWorkspaceData, repository: DuetRepository? = nil) {
         self.data = data
         self.repository = repository
         if migrateWorkspaceIfNeeded() {
+            didMigrateOnLoad = true
             persistIfNeeded()
         }
+    }
+
+    public func consumeDidMigrateOnLoad() -> Bool {
+        let flag = didMigrateOnLoad
+        didMigrateOnLoad = false
+        return flag
     }
 
     public static func loadOrSeedDemo(repository: DuetRepository? = nil, referenceDate: Date = Date()) -> DuetStore {
@@ -182,9 +190,9 @@ public final class DuetStore {
         return changed
     }
 
-    /// One-time v2 -> v3 upgrade: ensures new system categories exist and reclassifies existing
-    /// unsplit credit card payments (e.g. Bilt card payments previously tagged as Rent) and brokerage
-    /// transfers (e.g. Robinhood previously falling back to Dining Out).
+    /// One-time schema upgrades:
+    /// - v2 -> v3: backfills system categories and reclassifies legacy unsplit CC payments & brokerage transfers.
+    /// - v3 -> v4: collapses any duplicate bank-synced accounts/transactions/holdings created across paired phones.
     @discardableResult
     private func migrateWorkspaceIfNeeded(now: Date = Date()) -> Bool {
         var changed = ensureSystemCategories()
@@ -192,6 +200,15 @@ public final class DuetStore {
             let reclassified = reclassifyAutoCategorizedTransactions(now: now)
             data.schemaVersion = 3
             if reclassified > 0 {
+                data.lastModifiedAt = now
+            }
+            changed = true
+        }
+        if data.schemaVersion < 4 {
+            let dedup = WorkspaceMerger.deduplicateSyncedRecords(in: data)
+            data = dedup.workspace
+            data.schemaVersion = 4
+            if dedup.removedCount > 0 {
                 data.lastModifiedAt = now
             }
             changed = true
@@ -1034,7 +1051,9 @@ public final class DuetStore {
                 continue
             }
 
-            // Case C: Brand-new Plaid transaction -> clean Fidelity sweeps, classify CC autopays & investments, dedup against Apple Pay/manual
+            // Case C: Brand-new Plaid transaction -> clean Fidelity sweeps, classify CC autopays & investments,
+            // dedup against manual/Apple Pay entries or an unlinked pending Plaid hold on the same account
+            // (never merge two distinct posted Plaid transaction_ids).
             let mappedCategory = TransactionIngestionEngine.mapPlaidCategory(
                 primary: incoming.categoryPrimary,
                 detailed: incoming.categoryDetailed,
@@ -1044,6 +1063,16 @@ public final class DuetStore {
                 notes: rawNotes,
                 accountType: localAccountType
             )
+
+            let fuzzyCandidates = data.transactions.filter { candidate in
+                if candidate.externalId == nil {
+                    return true
+                }
+                if candidate.isPending && !incoming.pending && candidate.accountId == localAccountId {
+                    return true
+                }
+                return false
+            }
 
             let decision = TransactionIngestionEngine.evaluateIncoming(
                 date: txDate,
@@ -1058,7 +1087,7 @@ public final class DuetStore {
                 plaidPrimary: incoming.categoryPrimary,
                 plaidDetailed: incoming.categoryDetailed,
                 accountType: localAccountType,
-                existingTransactions: data.transactions,
+                existingTransactions: fuzzyCandidates,
                 categories: data.categories,
                 rules: data.rules
             )
@@ -1067,12 +1096,27 @@ public final class DuetStore {
             case .ignoredNoise:
                 report.ignoredNoiseCount += 1
             case .mergedDuplicate(let existingId):
-                // Attach externalId to the existing manual/Apple Pay transaction so future Plaid updates link cleanly!
                 if let idx = data.transactions.firstIndex(where: { $0.id == existingId }) {
                     if data.transactions[idx].externalId == nil {
+                        // Attach externalId to existing manual/Apple Pay entry so future Plaid updates link cleanly.
                         data.transactions[idx].externalId = incoming.transactionId
+                        data.transactions[idx].pendingExternalId = incoming.pendingTransactionId
                         data.transactions[idx].isPending = incoming.pending
                         data.transactions[idx].updatedAt = now
+                    } else if data.transactions[idx].isPending && !incoming.pending {
+                        // Upgrade an unlinked pending Plaid hold -> posted in place while preserving swipe decision!
+                        let oldPendingExt = data.transactions[idx].externalId
+                        if let oldPendingExt {
+                            upgradedPendingIds.insert(oldPendingExt)
+                        }
+                        data.transactions[idx].externalId = incoming.transactionId
+                        data.transactions[idx].pendingExternalId = incoming.pendingTransactionId ?? oldPendingExt
+                        data.transactions[idx].isPending = false
+                        data.transactions[idx].amount = roundedAmount
+                        data.transactions[idx].date = txDate
+                        data.transactions[idx].merchant = displayMerchant
+                        data.transactions[idx].updatedAt = now
+                        report.updatedPendingCount += 1
                     }
                 }
                 report.deduplicatedCount += 1
@@ -1207,6 +1251,12 @@ public final class DuetStore {
                     data.deletedRecordIds.insert(stale.id)
                 }
             }
+        }
+
+        let dedup = WorkspaceMerger.deduplicateSyncedRecords(in: data)
+        if dedup.removedCount > 0 {
+            data = dedup.workspace
+            report.deduplicatedCount += dedup.removedCount
         }
 
         data.transactions.sort { $0.date > $1.date }
