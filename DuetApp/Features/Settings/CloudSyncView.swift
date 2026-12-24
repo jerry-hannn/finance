@@ -193,13 +193,14 @@ struct CloudSyncView: View {
                 }
             }
 
-            TextField("https://duet-sync.yourname.workers.dev", text: $workerURLInput)
-                .font(.caption.monospaced())
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .keyboardType(.URL)
-                .padding(11)
-                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(DuetTheme.surfaceElevated))
+            DuetLabeledField(
+                label: "Cloudflare Worker URL",
+                placeholder: "https://duet-sync.duet-core.workers.dev",
+                text: $workerURLInput,
+                keyboard: .URL,
+                disableAutocap: true,
+                isMonospaced: true
+            )
 
             HStack {
                 Button {
@@ -240,10 +241,20 @@ struct CloudSyncView: View {
                     .font(.caption)
                     .foregroundStyle(DuetTheme.textSecondary)
 
-                SecureField("Optional Signup Passphrase (DUET_SIGNUP_SECRET)", text: $signupSecret)
-                    .font(.caption)
-                    .padding(11)
-                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(DuetTheme.surfaceElevated))
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("SIGNUP PASSPHRASE (OPTIONAL)")
+                        .font(.system(size: 11, weight: .semibold))
+                        .tracking(0.6)
+                        .foregroundStyle(DuetTheme.textMuted)
+                    SecureField("DUET_SIGNUP_SECRET if configured", text: $signupSecret)
+                        .font(.subheadline)
+                        .padding(12)
+                        .background(
+                            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                .fill(DuetTheme.surfaceElevated)
+                                .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(DuetTheme.borderSubtle, lineWidth: 0.75))
+                        )
+                }
 
                 Button {
                     runCreateHousehold()
@@ -264,12 +275,22 @@ struct CloudSyncView: View {
                     .font(.caption)
                     .foregroundStyle(DuetTheme.textSecondary)
 
-                TextField("DUET-XXXX-XXXX-XXXX", text: $joinCodeInput)
-                    .font(.subheadline.monospaced())
-                    .textInputAutocapitalization(.characters)
-                    .autocorrectionDisabled()
-                    .padding(11)
-                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(DuetTheme.surfaceElevated))
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("PARTNER INVITE CODE")
+                        .font(.system(size: 11, weight: .semibold))
+                        .tracking(0.6)
+                        .foregroundStyle(DuetTheme.textMuted)
+                    TextField("DUET-XXXX-XXXX-XXXX", text: $joinCodeInput)
+                        .font(.subheadline.monospaced())
+                        .textInputAutocapitalization(.characters)
+                        .autocorrectionDisabled()
+                        .padding(12)
+                        .background(
+                            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                .fill(DuetTheme.surfaceElevated)
+                                .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(DuetTheme.borderSubtle, lineWidth: 0.75))
+                        )
+                }
 
                 Button {
                     runJoinHousehold()

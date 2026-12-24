@@ -25,6 +25,7 @@ Living checklist tracking everything needed to take **Duet** from a polished sin
   - Built-in **Trial Slot Meter** (`X / 10 free Trial slots`) and **Reconnect (Update Mode)** button inside `BankSyncSheet` (0 extra Trial slots used on re-auth).
 - [x] **Pending → Posted & Apple Pay Deduplication**: Added `externalId`, `pendingExternalId`, and `isPending` on `Transaction` plus `DuetStore.ingestPlaidFeed(_:)` to upgrade pending Plaid charges in place when posted while preserving `50/50` / `Solo` swipe decisions, remove canceled pending holds, and clean Fidelity CMA `SPAXX` sweeps + credit card autopays.
 - [x] **Auto-Detect Partner Settlements**: Added `TransactionIngestionEngine.detectPotentialPartnerSettlement(...)` and one-tap **Record as Settlement** prompt cards in `BankSyncSheet` when Venmo/Zelle/Apple Cash/Fidelity P2P transfers match a partner's name or handle.
+- [x] **Guided Two-Phone Setup Flow & App-Wide UI/UX Refactor**: Replaced basic onboarding with a multi-step Create/Join Setup Wizard (`OnboardingView.swift`, auto-launched on fresh installs and re-launchable from Settings) and eliminated every legacy SwiftUI `Form` and unlabeled field across Settings, Accounts, Investments, Budgets, Recurring, Goals, Rules, and Categories using shared `DuetLabeledField` / `DuetCurrencyField` matte-obsidian components.
 
 ## Phase 3 — Power Features & Polish
 - [ ] **Camera Receipt OCR (`VisionKit` + `Vision`)**: Snap a photo of Trader Joe's / Costco / restaurant receipts to auto-extract line items, tax, and tip into `ItemizedReceiptSheet`.

@@ -56,24 +56,17 @@ struct ApplePaySetupView: View {
                             .font(.caption)
                             .foregroundStyle(DuetTheme.textSecondary)
 
-                        HStack(spacing: 8) {
-                            TextField("Merchant", text: $sampleMerchant)
-                                .font(.subheadline)
-                                .padding(10)
-                                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(DuetTheme.surfaceElevated))
-
-                            TextField("Amount", text: $sampleAmount)
-                                .font(.subheadline)
-                                .keyboardType(.decimalPad)
-                                .frame(width: 90)
-                                .padding(10)
-                                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(DuetTheme.surfaceElevated))
+                        HStack(alignment: .top, spacing: 10) {
+                            DuetLabeledField(label: "Merchant", placeholder: "Trader Joe's", text: $sampleMerchant)
+                            DuetCurrencyField(label: "Amount", placeholder: "42.80", text: $sampleAmount)
+                                .frame(width: 118)
                         }
 
-                        TextField("Wallet Card Name (e.g. Sapphire Preferred, Bilt, Amex Gold)", text: $sampleCard)
-                            .font(.caption)
-                            .padding(10)
-                            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(DuetTheme.surfaceElevated))
+                        DuetLabeledField(
+                            label: "Wallet Card Name",
+                            placeholder: "e.g. Sapphire Preferred, Bilt, Amex Gold",
+                            text: $sampleCard
+                        )
 
                         Button {
                             simulateTap()

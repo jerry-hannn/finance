@@ -219,6 +219,8 @@ struct RootTabView: View {
     @State private var showAddTransaction = false
     @State private var showMoneyDate = false
     @State private var showSettings = false
+    @State private var showOnboarding = false
+    @State private var showBankSyncAfterOnboarding = false
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -291,6 +293,11 @@ struct RootTabView: View {
                 }
             }
         }
+        .onAppear {
+            if !model.profile.hasCompletedOnboarding {
+                showOnboarding = true
+            }
+        }
         .sheet(isPresented: $showAddTransaction) {
             AddTransactionSheet()
                 .environment(model)
@@ -303,15 +310,27 @@ struct RootTabView: View {
             SettingsView()
                 .environment(model)
                 .environment(lockManager)
-                .environment(cloudSync)
                 .environment(backendSync)
         }
-        .fullScreenCover(isPresented: Binding(
-            get: { !model.profile.hasCompletedOnboarding },
-            set: { _ in }
-        )) {
-            OnboardingView()
+        .sheet(isPresented: $showBankSyncAfterOnboarding) {
+            BankSyncSheet()
                 .environment(model)
+                .environment(backendSync)
+        }
+        .fullScreenCover(isPresented: $showOnboarding) {
+            OnboardingView(
+                isRelaunchFromSettings: false,
+                onRequestOpenBankSync: {
+                    showOnboarding = false
+                    selectedTab = .accounts
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                        showBankSyncAfterOnboarding = true
+                    }
+                }
+            )
+            .environment(model)
+            .environment(backendSync)
+            .environment(lockManager)
         }
     }
 }

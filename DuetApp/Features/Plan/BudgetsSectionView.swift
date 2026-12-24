@@ -156,52 +156,76 @@ struct EditBudgetSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section("Category") {
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 14) {
                     HStack(spacing: 12) {
-                        CategoryBadge(category: progress.category, size: 34)
-                        Text(progress.category.name)
-                            .font(.subheadline.weight(.semibold))
+                        CategoryBadge(category: progress.category, size: 40)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(progress.category.name)
+                                .font(.headline.weight(.semibold))
+                                .foregroundStyle(DuetTheme.textPrimary)
+                            Text("Monthly household budget target")
+                                .font(.caption)
+                                .foregroundStyle(DuetTheme.textSecondary)
+                        }
+                        Spacer()
                     }
-                }
+                    .duetCard(padding: 14)
 
-                Section("Household Monthly Target") {
-                    HStack {
-                        Text("$")
-                        TextField("0", text: $limitText)
-                            .keyboardType(.decimalPad)
-                    }
-                    Toggle("Rollover unused balance to next month", isOn: $rolloverEnabled)
+                    VStack(alignment: .leading, spacing: 14) {
+                        DuetCurrencyField(
+                            label: "Monthly Target",
+                            placeholder: "400",
+                            text: $limitText,
+                            helper: "In individual partner lenses, Duet automatically scales shared targets by your split ratio."
+                        )
+
+                        Divider().overlay(DuetTheme.separator)
+
+                        Toggle(isOn: $rolloverEnabled) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Rollover Unused Balance")
+                                    .font(.subheadline.weight(.medium))
+                                    .foregroundStyle(DuetTheme.textPrimary)
+                                Text("Carry leftover budget into next month")
+                                    .font(.caption)
+                                    .foregroundStyle(DuetTheme.textSecondary)
+                            }
+                        }
                         .tint(DuetTheme.mint)
-                }
+                    }
+                    .duetCard()
 
-                Section {
-                    Text("When viewing an individual partner lens, Duet automatically scales shared category targets using your split ratio.")
-                        .font(.caption)
-                        .foregroundStyle(DuetTheme.textSecondary)
-                }
-            }
-            .navigationTitle("Edit Budget")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
+                    Button {
                         var updated = progress.budgetItem
-                        if let dec = Decimal(string: limitText), dec >= 0 {
+                        if let dec = Decimal(string: limitText.replacingOccurrences(of: ",", with: "")), dec >= 0 {
                             updated.monthlyLimit = dec
                         }
                         updated.rolloverEnabled = rolloverEnabled
                         model.upsertBudget(updated)
                         DuetHaptics.success()
                         dismiss()
+                    } label: {
+                        Text("Save Budget")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(DuetTheme.canvas)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 14)
+                            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white))
                     }
-                    .fontWeight(.semibold)
+                }
+                .padding(16)
+            }
+            .background(DuetTheme.canvas.ignoresSafeArea())
+            .navigationTitle("Edit Budget")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarColorScheme(.dark, for: .navigationBar)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
                 }
             }
         }
-        .presentationDetents([.medium])
+        .presentationDetents([.medium, .large])
     }
 }

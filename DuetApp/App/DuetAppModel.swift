@@ -16,7 +16,7 @@ public final class DuetAppModel {
     public var lastToastMessage: String?
 
     public init(
-        store: DuetStore = DuetStore.loadOrSeedDemo(repository: DuetRepository(fileURL: DuetRepository.defaultDocumentsURL())),
+        store: DuetStore = DuetStore.loadOrPrepareOnboarding(repository: DuetRepository(fileURL: DuetRepository.defaultDocumentsURL())),
         bankSyncProvider: any BankSyncProvider = DemoPlaidSyncProvider()
     ) {
         self.store = store
@@ -186,8 +186,8 @@ public final class DuetAppModel {
         showToast("Demo data loaded")
     }
 
-    public func startFreshHousehold(profile: CoupleProfile) {
-        store.startFreshBlankHousehold(profile: profile)
+    public func startFreshHousehold(profile: CoupleProfile, seedStarterAccounts: Bool = false) {
+        store.startFreshBlankHousehold(profile: profile, seedStarterAccounts: seedStarterAccounts)
         syncFromStore()
         showToast("Household ready")
     }

@@ -192,37 +192,34 @@ struct EditHoldingSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section("\(holding.symbol) — \(holding.name)") {
-                    HStack {
-                        Text("Shares")
-                        Spacer()
-                        TextField("0", text: $sharesText)
-                            .keyboardType(.decimalPad)
-                            .multilineTextAlignment(.trailing)
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 14) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        HStack(spacing: 10) {
+                            Text(holding.symbol)
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(Color(hex: holding.assetClass.colorHex))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        .fill(Color(hex: holding.assetClass.colorHex).opacity(0.14))
+                                )
+                            Text(holding.name)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(DuetTheme.textPrimary)
+                                .lineLimit(1)
+                        }
+
+                        Divider().overlay(DuetTheme.separator)
+
+                        DuetCurrencyField(label: "Shares / Quantity", prefix: "", placeholder: "0", text: $sharesText)
+                        DuetCurrencyField(label: "Average Cost Basis", placeholder: "0.00", text: $costText)
+                        DuetCurrencyField(label: "Current Market Price", placeholder: "0.00", text: $priceText)
                     }
-                    HStack {
-                        Text("Avg Cost ($)")
-                        Spacer()
-                        TextField("0", text: $costText)
-                            .keyboardType(.decimalPad)
-                            .multilineTextAlignment(.trailing)
-                    }
-                    HStack {
-                        Text("Current Price ($)")
-                        Spacer()
-                        TextField("0", text: $priceText)
-                            .keyboardType(.decimalPad)
-                            .multilineTextAlignment(.trailing)
-                    }
-                }
-            }
-            .navigationTitle("Update \(holding.symbol)")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
+                    .duetCard()
+
+                    Button {
                         var updated = holding
                         if let s = Decimal(string: sharesText) { updated.shares = max(0, s) }
                         if let c = Decimal(string: costText) { updated.averageCostBasis = max(0, c) }
@@ -231,12 +228,26 @@ struct EditHoldingSheet: View {
                         model.updateHolding(updated)
                         DuetHaptics.success()
                         dismiss()
+                    } label: {
+                        Text("Save Position")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(DuetTheme.canvas)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 14)
+                            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white))
                     }
-                    .fontWeight(.semibold)
                 }
+                .padding(16)
+            }
+            .background(DuetTheme.canvas.ignoresSafeArea())
+            .navigationTitle("Update \(holding.symbol)")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarColorScheme(.dark, for: .navigationBar)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             }
         }
-        .presentationDetents([.medium])
+        .presentationDetents([.medium, .large])
     }
 }
 
@@ -257,44 +268,92 @@ struct AddHoldingSheet: View {
         return filtered.isEmpty ? model.data.accounts : filtered
     }
 
+    private var canAdd: Bool {
+        !symbol.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && Decimal(string: sharesText) != nil
+            && Decimal(string: costText) != nil
+            && Decimal(string: priceText) != nil
+    }
+
     var body: some View {
         NavigationStack {
-            Form {
-                Section("Security") {
-                    Picker("Account", selection: $accountId) {
-                        ForEach(investmentAccounts) { acct in
-                            Text(acct.name).tag(acct.id)
-                        }
-                    }
-                    TextField("Ticker Symbol (e.g. VOO, AAPL, BTC)", text: $symbol)
-                    TextField("Name (e.g. Vanguard S&P 500 ETF)", text: $name)
-                    Picker("Asset Class", selection: $assetClass) {
-                        ForEach(AssetClass.allCases) { ac in
-                            Text(ac.rawValue).tag(ac)
-                        }
-                    }
-                }
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 14) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        SectionLabel("Security")
 
-                Section("Position") {
-                    TextField("Shares / Quantity", text: $sharesText).keyboardType(.decimalPad)
-                    TextField("Avg Cost Basis ($)", text: $costText).keyboardType(.decimalPad)
-                    TextField("Current Price ($)", text: $priceText).keyboardType(.decimalPad)
-                }
-            }
-            .navigationTitle("Add Holding")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Add") {
-                        guard !symbol.isEmpty,
-                              let shares = Decimal(string: sharesText),
+                        if !investmentAccounts.isEmpty {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text("ACCOUNT")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .tracking(0.6)
+                                    .foregroundStyle(DuetTheme.textMuted)
+                                HStack {
+                                    Picker("Account", selection: $accountId) {
+                                        ForEach(investmentAccounts) { acct in
+                                            Text(acct.name).tag(acct.id)
+                                        }
+                                    }
+                                    .tint(DuetTheme.textPrimary)
+                                    Spacer()
+                                }
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(DuetTheme.surfaceElevated))
+                            }
+                        }
+
+                        DuetLabeledField(
+                            label: "Ticker Symbol",
+                            placeholder: "e.g. VOO, FSKAX, AAPL, BTC",
+                            text: $symbol,
+                            disableAutocap: true
+                        )
+
+                        DuetLabeledField(
+                            label: "Security Name",
+                            placeholder: "e.g. Vanguard S&P 500 ETF",
+                            text: $name
+                        )
+
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("ASSET CLASS")
+                                .font(.system(size: 11, weight: .semibold))
+                                .tracking(0.6)
+                                .foregroundStyle(DuetTheme.textMuted)
+                            HStack {
+                                Picker("Asset Class", selection: $assetClass) {
+                                    ForEach(AssetClass.allCases) { ac in
+                                        Text(ac.rawValue).tag(ac)
+                                    }
+                                }
+                                .tint(DuetTheme.textPrimary)
+                                Spacer()
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(DuetTheme.surfaceElevated))
+                        }
+                    }
+                    .duetCard()
+
+                    VStack(alignment: .leading, spacing: 14) {
+                        SectionLabel("Position")
+                        DuetCurrencyField(label: "Shares / Quantity", prefix: "", placeholder: "10", text: $sharesText)
+                        DuetCurrencyField(label: "Average Cost Basis", placeholder: "450.00", text: $costText)
+                        DuetCurrencyField(label: "Current Price", placeholder: "525.00", text: $priceText)
+                    }
+                    .duetCard()
+
+                    Button {
+                        guard let shares = Decimal(string: sharesText),
                               let cost = Decimal(string: costText),
                               let price = Decimal(string: priceText) else { return }
+                        let cleanSym = symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
                         let h = InvestmentHolding(
                             accountId: accountId,
-                            symbol: symbol,
-                            name: name.isEmpty ? symbol.uppercased() : name,
+                            symbol: cleanSym,
+                            name: name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? cleanSym : name.trimmingCharacters(in: .whitespacesAndNewlines),
                             assetClass: assetClass,
                             shares: shares,
                             averageCostBasis: cost,
@@ -303,9 +362,27 @@ struct AddHoldingSheet: View {
                         model.addHolding(h)
                         DuetHaptics.success()
                         dismiss()
+                    } label: {
+                        Text("Add Holding")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(DuetTheme.canvas)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 15)
+                            .background(
+                                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                    .fill(canAdd ? Color.white : Color.white.opacity(0.3))
+                            )
                     }
-                    .fontWeight(.semibold)
+                    .disabled(!canAdd)
                 }
+                .padding(16)
+            }
+            .background(DuetTheme.canvas.ignoresSafeArea())
+            .navigationTitle("Add Holding")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarColorScheme(.dark, for: .navigationBar)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             }
             .onAppear {
                 if let first = investmentAccounts.first { accountId = first.id }

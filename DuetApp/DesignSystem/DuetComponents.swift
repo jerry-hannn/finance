@@ -1,5 +1,8 @@
 import SwiftUI
 import DuetCore
+#if canImport(UIKit)
+import UIKit
+#endif
 
 /// Clean monochrome segmented pill switcher pivoting the app between Ours, Partner A, and Partner B.
 struct LensSwitcherPill: View {
@@ -239,3 +242,101 @@ struct MonthNavigatorBar: View {
         }
     }
 }
+
+/// Explicitly labeled matte-dark text input following Duet's modern design language.
+struct DuetLabeledField: View {
+    let label: String
+    let placeholder: String
+    @Binding var text: String
+    var helper: String? = nil
+    var keyboard: UIKeyboardType = .default
+    var disableAutocap: Bool = false
+    var isMonospaced: Bool = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(label)
+                .font(.system(size: 11, weight: .semibold))
+                .tracking(0.6)
+                .foregroundStyle(DuetTheme.textMuted)
+                .textCase(.uppercase)
+
+            TextField(placeholder, text: $text)
+                .font(isMonospaced ? .caption.monospaced() : .subheadline)
+                .foregroundStyle(DuetTheme.textPrimary)
+                .keyboardType(keyboard)
+                .textInputAutocapitalization(disableAutocap ? .never : .words)
+                .autocorrectionDisabled(disableAutocap)
+                .padding(12)
+                .background(
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .fill(DuetTheme.surfaceElevated)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                .strokeBorder(DuetTheme.borderSubtle, lineWidth: 0.75)
+                        )
+                )
+
+            if let helper {
+                Text(helper)
+                    .font(.caption2)
+                    .foregroundStyle(DuetTheme.textMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+}
+
+/// Explicitly labeled matte-dark numeric/currency input with leading prefix or trailing suffix.
+struct DuetCurrencyField: View {
+    let label: String
+    var prefix: String = "$"
+    var suffix: String? = nil
+    let placeholder: String
+    @Binding var text: String
+    var helper: String? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(label)
+                .font(.system(size: 11, weight: .semibold))
+                .tracking(0.6)
+                .foregroundStyle(DuetTheme.textMuted)
+                .textCase(.uppercase)
+
+            HStack(spacing: 5) {
+                if !prefix.isEmpty {
+                    Text(prefix)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(DuetTheme.textMuted)
+                }
+                TextField(placeholder, text: $text)
+                    .font(.subheadline.monospacedDigit())
+                    .foregroundStyle(DuetTheme.textPrimary)
+                    .keyboardType(.decimalPad)
+                if let suffix {
+                    Text(suffix)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(DuetTheme.textMuted)
+                }
+            }
+            .padding(12)
+            .background(
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .fill(DuetTheme.surfaceElevated)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 11, style: .continuous)
+                            .strokeBorder(DuetTheme.borderSubtle, lineWidth: 0.75)
+                    )
+            )
+
+            if let helper {
+                Text(helper)
+                    .font(.caption2)
+                    .foregroundStyle(DuetTheme.textMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+}
+

@@ -133,74 +133,167 @@ struct AddRecurringSheet: View {
 
     private let iconOptions = ["repeat", "house.fill", "bolt.fill", "headphones", "tv", "icloud.fill", "figure.run", "wifi", "car.fill", "creditcard"]
 
+    private var canSave: Bool {
+        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && (Decimal(string: amountText.replacingOccurrences(of: ",", with: "")) ?? 0) > 0
+    }
+
     var body: some View {
         NavigationStack {
-            Form {
-                Section("Bill or Subscription") {
-                    TextField("Name (e.g. Spotify Duo, Rent)", text: $name)
-                    TextField("Amount ($)", text: $amountText)
-                        .keyboardType(.decimalPad)
-                    Picker("Frequency", selection: $frequency) {
-                        ForEach(RecurrenceFrequency.allCases) { f in
-                            Text(f.displayName).tag(f)
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 14) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        SectionLabel("Bill or Subscription")
+
+                        DuetLabeledField(
+                            label: "Name",
+                            placeholder: "e.g. Spotify Duo, Rent, ConEd",
+                            text: $name
+                        )
+
+                        DuetCurrencyField(
+                            label: "Amount",
+                            placeholder: "0.00",
+                            text: $amountText
+                        )
+
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("FREQUENCY")
+                                .font(.system(size: 11, weight: .semibold))
+                                .tracking(0.6)
+                                .foregroundStyle(DuetTheme.textMuted)
+                            HStack {
+                                Picker("Frequency", selection: $frequency) {
+                                    ForEach(RecurrenceFrequency.allCases) { f in
+                                        Text(f.displayName).tag(f)
+                                    }
+                                }
+                                .tint(DuetTheme.textPrimary)
+                                Spacer()
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(DuetTheme.surfaceElevated))
+                        }
+
+                        DatePicker("Next Due Date", selection: $nextDueDate, displayedComponents: .date)
+                            .font(.subheadline)
+                            .foregroundStyle(DuetTheme.textPrimary)
+                            .tint(DuetTheme.mint)
+
+                        Toggle("Track as Subscription", isOn: $isSubscription)
+                            .font(.subheadline)
+                            .foregroundStyle(DuetTheme.textPrimary)
+                            .tint(DuetTheme.mint)
+                    }
+                    .duetCard()
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        SectionLabel("Icon")
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 10) {
+                                ForEach(iconOptions, id: \.self) { icon in
+                                    let selected = iconName == icon
+                                    Button {
+                                        iconName = icon
+                                        DuetHaptics.tap()
+                                    } label: {
+                                        Image(systemName: icon)
+                                            .font(.subheadline)
+                                            .foregroundStyle(selected ? DuetTheme.canvas : DuetTheme.textSecondary)
+                                            .frame(width: 38, height: 38)
+                                            .background(Circle().fill(selected ? Color.white : DuetTheme.surfaceElevated))
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            .padding(.vertical, 2)
                         }
                     }
-                    DatePicker("Next Due Date", selection: $nextDueDate, displayedComponents: .date)
-                    Toggle("Track as Subscription", isOn: $isSubscription)
-                }
+                    .duetCard()
 
-                Section("Icon") {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 10) {
-                            ForEach(iconOptions, id: \.self) { icon in
-                                let selected = iconName == icon
-                                Button {
-                                    iconName = icon
-                                } label: {
-                                    Image(systemName: icon)
-                                        .font(.subheadline)
-                                        .foregroundStyle(selected ? DuetTheme.canvas : DuetTheme.textSecondary)
-                                        .frame(width: 36, height: 36)
-                                        .background(Circle().fill(selected ? Color.white : DuetTheme.surfaceElevated))
+                    VStack(alignment: .leading, spacing: 14) {
+                        SectionLabel("Account & Couple Split")
+
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("PAID BY")
+                                .font(.system(size: 11, weight: .semibold))
+                                .tracking(0.6)
+                                .foregroundStyle(DuetTheme.textMuted)
+                            Picker("Paid By", selection: $paidBy) {
+                                Text(model.profile.partnerA.name).tag(PartnerRole.partnerA)
+                                Text(model.profile.partnerB.name).tag(PartnerRole.partnerB)
+                            }
+                            .pickerStyle(.segmented)
+                        }
+
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("SPLIT MODE")
+                                .font(.system(size: 11, weight: .semibold))
+                                .tracking(0.6)
+                                .foregroundStyle(DuetTheme.textMuted)
+                            HStack {
+                                Picker("Split Mode", selection: $splitMode) {
+                                    ForEach([SplitMode.even, .incomeProportional, .personal, .treat, .paidForPartner]) { mode in
+                                        Text(mode.displayName).tag(mode)
+                                    }
                                 }
-                                .buttonStyle(.plain)
+                                .tint(DuetTheme.textPrimary)
+                                Spacer()
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(DuetTheme.surfaceElevated))
+                        }
+
+                        HStack(spacing: 10) {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text("CATEGORY")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .tracking(0.6)
+                                    .foregroundStyle(DuetTheme.textMuted)
+                                HStack {
+                                    Picker("Category", selection: $categoryId) {
+                                        ForEach(model.data.categories.filter { !$0.isIncome }) { c in
+                                            Text(c.name).tag(c.id)
+                                        }
+                                    }
+                                    .tint(DuetTheme.textPrimary)
+                                    Spacer()
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(DuetTheme.surfaceElevated))
+                            }
+
+                            if !model.data.accounts.isEmpty {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Text("ACCOUNT")
+                                        .font(.system(size: 11, weight: .semibold))
+                                        .tracking(0.6)
+                                        .foregroundStyle(DuetTheme.textMuted)
+                                    HStack {
+                                        Picker("Account", selection: $accountId) {
+                                            ForEach(model.data.accounts) { a in
+                                                Text(a.name).tag(a.id)
+                                            }
+                                        }
+                                        .tint(DuetTheme.textPrimary)
+                                        Spacer()
+                                    }
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 6)
+                                    .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(DuetTheme.surfaceElevated))
+                                }
                             }
                         }
-                        .padding(.vertical, 4)
                     }
-                }
+                    .duetCard()
 
-                Section("Account & Couple Split") {
-                    Picker("Category", selection: $categoryId) {
-                        ForEach(model.data.categories.filter { !$0.isIncome }) { c in
-                            Text(c.name).tag(c.id)
-                        }
-                    }
-                    Picker("Account", selection: $accountId) {
-                        ForEach(model.data.accounts) { a in
-                            Text(a.name).tag(a.id)
-                        }
-                    }
-                    Picker("Paid By", selection: $paidBy) {
-                        Text(model.profile.partnerA.name).tag(PartnerRole.partnerA)
-                        Text(model.profile.partnerB.name).tag(PartnerRole.partnerB)
-                    }
-                    Picker("Split Mode", selection: $splitMode) {
-                        ForEach([SplitMode.even, .incomeProportional, .personal, .treat, .paidForPartner]) { mode in
-                            Text(mode.displayName).tag(mode)
-                        }
-                    }
-                }
-            }
-            .navigationTitle("Add Recurring")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        guard !name.isEmpty, let amt = Decimal(string: amountText), amt > 0 else { return }
+                    Button {
+                        guard let amt = Decimal(string: amountText.replacingOccurrences(of: ",", with: "")), amt > 0 else { return }
                         let item = RecurringItem(
-                            name: name,
+                            name: name.trimmingCharacters(in: .whitespacesAndNewlines),
                             iconName: iconName,
                             amount: amt,
                             frequency: frequency,
@@ -214,12 +307,30 @@ struct AddRecurringSheet: View {
                         model.addRecurring(item)
                         DuetHaptics.success()
                         dismiss()
+                    } label: {
+                        Text("Save Recurring Bill")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(DuetTheme.canvas)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 15)
+                            .background(
+                                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                    .fill(canSave ? Color.white : Color.white.opacity(0.3))
+                            )
                     }
-                    .fontWeight(.semibold)
-                    .disabled(name.isEmpty || (Decimal(string: amountText) ?? 0) <= 0)
+                    .disabled(!canSave)
                 }
+                .padding(16)
+            }
+            .background(DuetTheme.canvas.ignoresSafeArea())
+            .navigationTitle("Add Recurring")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarColorScheme(.dark, for: .navigationBar)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             }
             .onAppear {
+                paidBy = model.profile.activeUserRole
                 if let first = model.data.accounts.first { accountId = first.id }
             }
         }

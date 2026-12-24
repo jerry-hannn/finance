@@ -146,6 +146,21 @@ public final class DuetStore {
         return store
     }
 
+    /// Loads saved household state if present, or initializes a clean pre-onboarding workspace so
+    /// brand-new installs open the guided Setup Flow instead of dumping users into sample data.
+    public static func loadOrPrepareOnboarding(repository: DuetRepository? = nil) -> DuetStore {
+        if let repo = repository, let loaded = try? repo.load() {
+            return DuetStore(data: loaded, repository: repo)
+        }
+        let freshProfile = CoupleProfile(hasCompletedOnboarding: false)
+        let fresh = DuetWorkspaceData(
+            profile: freshProfile,
+            accounts: [],
+            categories: DefaultCategories.all
+        )
+        return DuetStore(data: fresh, repository: repository)
+    }
+
     public func persistIfNeeded() {
         try? repository?.save(data)
     }
@@ -209,7 +224,7 @@ public final class DuetStore {
         touchWorkspace()
     }
 
-    public func startFreshBlankHousehold(profile: CoupleProfile) {
+    public func startFreshBlankHousehold(profile: CoupleProfile, seedStarterAccounts: Bool = false) {
         let tombstones = collectAllRecordIds(from: data)
         var cleanProfile = profile
         cleanProfile.hasCompletedOnboarding = true
@@ -224,25 +239,26 @@ public final class DuetStore {
             BudgetItem(categoryId: DefaultCategories.shoppingId, monthlyLimit: 300),
             BudgetItem(categoryId: DefaultCategories.wellnessId, monthlyLimit: 150)
         ]
+        let initialAccounts: [Account] = seedStarterAccounts ? [
+            Account(
+                name: "\(cleanProfile.partnerA.name) Fidelity CMA",
+                institution: "Fidelity",
+                type: .checking,
+                ownership: .partnerA,
+                balance: 0
+            ),
+            Account(
+                name: "\(cleanProfile.partnerB.name) Fidelity CMA",
+                institution: "Fidelity",
+                type: .checking,
+                ownership: .partnerB,
+                balance: 0
+            )
+        ] : []
         data = DuetWorkspaceData(
             deletedRecordIds: tombstones,
             profile: cleanProfile,
-            accounts: [
-                Account(
-                    name: "\(cleanProfile.partnerA.name) Fidelity CMA",
-                    institution: "Fidelity",
-                    type: .checking,
-                    ownership: .partnerA,
-                    balance: 5000
-                ),
-                Account(
-                    name: "\(cleanProfile.partnerB.name) Fidelity CMA",
-                    institution: "Fidelity",
-                    type: .checking,
-                    ownership: .partnerB,
-                    balance: 5000
-                )
-            ],
+            accounts: initialAccounts,
             categories: DefaultCategories.all,
             budgets: defaultBudgets
         )

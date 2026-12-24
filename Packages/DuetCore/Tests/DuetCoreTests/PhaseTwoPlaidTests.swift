@@ -267,6 +267,6 @@ final class PhaseTwoPlaidTests: XCTestCase {
         // Merging with an older remote snapshot containing demo records must NOT resurrect them
         phone1.mergeRemoteWorkspace(staleRemoteSnapshot)
         XCTAssertEqual(phone1.data.transactions.count, 0)
-        XCTAssertEqual(phone1.data.accounts.count, 2)
+        XCTAssertEqual(phone1.data.accounts.count, 0)
     }
 }

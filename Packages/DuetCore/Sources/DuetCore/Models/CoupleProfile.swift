@@ -1,9 +1,11 @@
 import Foundation
 
 /// Identifies which partner in the couple a value belongs to.
-public enum PartnerRole: String, Codable, Hashable, CaseIterable, Sendable {
+public enum PartnerRole: String, Codable, Hashable, CaseIterable, Sendable, Identifiable {
     case partnerA
     case partnerB
+
+    public var id: String { rawValue }
 }
 
 /// View lens allowing the entire app to pivot between combined household ("Ours")

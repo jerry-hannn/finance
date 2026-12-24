@@ -146,72 +146,107 @@ struct AddGoalSheet: View {
     private let palette = ["#34D399", "#60A5FA", "#A78BFA", "#FBBF24", "#F87171"]
     private let icons = ["airplane", "shield.checkered", "sofa.fill", "house.fill", "car.fill", "heart.fill", "graduationcap.fill", "star.fill"]
 
+    private var canCreate: Bool {
+        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && (Decimal(string: targetText.replacingOccurrences(of: ",", with: "")) ?? 0) > 0
+    }
+
     var body: some View {
         NavigationStack {
-            Form {
-                Section("Goal Details") {
-                    TextField("Goal name (e.g. Italy Trip)", text: $name)
-                    TextField("Target Amount ($)", text: $targetText).keyboardType(.decimalPad)
-                    TextField("Already Saved ($)", text: $currentText).keyboardType(.decimalPad)
-                    TextField("Monthly Target ($)", text: $monthlyText).keyboardType(.decimalPad)
-                }
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 14) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        SectionLabel("Goal Details")
 
-                Section("Icon") {
-                    ScrollView(.horizontal, showsIndicators: false) {
+                        DuetLabeledField(
+                            label: "Goal Name",
+                            placeholder: "e.g. Italy Trip, Emergency Fund",
+                            text: $name
+                        )
+
+                        DuetCurrencyField(label: "Target Amount", placeholder: "5000", text: $targetText)
+
                         HStack(spacing: 10) {
-                            ForEach(icons, id: \.self) { icon in
-                                let selected = iconName == icon
-                                Button {
-                                    iconName = icon
-                                } label: {
-                                    Image(systemName: icon)
-                                        .font(.subheadline)
-                                        .foregroundStyle(selected ? DuetTheme.canvas : DuetTheme.textSecondary)
-                                        .frame(width: 36, height: 36)
-                                        .background(Circle().fill(selected ? Color.white : DuetTheme.surfaceElevated))
+                            DuetCurrencyField(label: "Already Saved", placeholder: "0", text: $currentText)
+                            DuetCurrencyField(label: "Monthly Target", placeholder: "300", text: $monthlyText)
+                        }
+                    }
+                    .duetCard()
+
+                    VStack(alignment: .leading, spacing: 12) {
+                        SectionLabel("Appearance")
+
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 10) {
+                                ForEach(icons, id: \.self) { icon in
+                                    let selected = iconName == icon
+                                    Button {
+                                        iconName = icon
+                                        DuetHaptics.tap()
+                                    } label: {
+                                        Image(systemName: icon)
+                                            .font(.subheadline)
+                                            .foregroundStyle(selected ? DuetTheme.canvas : DuetTheme.textSecondary)
+                                            .frame(width: 38, height: 38)
+                                            .background(Circle().fill(selected ? Color.white : DuetTheme.surfaceElevated))
+                                    }
+                                    .buttonStyle(.plain)
                                 }
-                                .buttonStyle(.plain)
+                            }
+                            .padding(.vertical, 2)
+                        }
+
+                        Divider().overlay(DuetTheme.separator)
+
+                        HStack(spacing: 14) {
+                            ForEach(palette, id: \.self) { hex in
+                                Circle()
+                                    .fill(Color(hex: hex))
+                                    .frame(width: 28, height: 28)
+                                    .overlay(Circle().strokeBorder(.white, lineWidth: colorHex == hex ? 2.5 : 0))
+                                    .onTapGesture {
+                                        colorHex = hex
+                                        DuetHaptics.tap()
+                                    }
                             }
                         }
-                        .padding(.vertical, 4)
                     }
-                }
+                    .duetCard()
 
-                Section("Accent Color") {
-                    HStack(spacing: 14) {
-                        ForEach(palette, id: \.self) { hex in
-                            Circle()
-                                .fill(Color(hex: hex))
-                                .frame(width: 28, height: 28)
-                                .overlay(Circle().strokeBorder(.white, lineWidth: colorHex == hex ? 2.5 : 0))
-                                .onTapGesture { colorHex = hex }
-                        }
-                    }
-                    .padding(.vertical, 4)
-                }
-            }
-            .navigationTitle("New Shared Goal")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Create") {
-                        guard !name.isEmpty, let target = Decimal(string: targetText), target > 0 else { return }
+                    Button {
+                        guard let target = Decimal(string: targetText.replacingOccurrences(of: ",", with: "")), target > 0 else { return }
                         let goal = FinancialGoal(
-                            name: name,
+                            name: name.trimmingCharacters(in: .whitespacesAndNewlines),
                             iconName: iconName,
                             colorHex: colorHex,
                             targetAmount: target,
-                            currentAmount: Decimal(string: currentText) ?? 0,
-                            monthlyContributionTarget: Decimal(string: monthlyText) ?? 0
+                            currentAmount: Decimal(string: currentText.replacingOccurrences(of: ",", with: "")) ?? 0,
+                            monthlyContributionTarget: Decimal(string: monthlyText.replacingOccurrences(of: ",", with: "")) ?? 0
                         )
                         model.addGoal(goal)
                         DuetHaptics.success()
                         dismiss()
+                    } label: {
+                        Text("Create Shared Goal")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(DuetTheme.canvas)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 15)
+                            .background(
+                                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                    .fill(canCreate ? Color.white : Color.white.opacity(0.3))
+                            )
                     }
-                    .fontWeight(.semibold)
-                    .disabled(name.isEmpty || (Decimal(string: targetText) ?? 0) <= 0)
+                    .disabled(!canCreate)
                 }
+                .padding(16)
+            }
+            .background(DuetTheme.canvas.ignoresSafeArea())
+            .navigationTitle("New Shared Goal")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarColorScheme(.dark, for: .navigationBar)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             }
         }
     }
@@ -226,37 +261,77 @@ struct ContributeGoalSheet: View {
     @State private var amountText = "100"
     @State private var note = ""
 
+    private var canAdd: Bool {
+        (Decimal(string: amountText.replacingOccurrences(of: ",", with: "")) ?? 0) > 0
+    }
+
     var body: some View {
         NavigationStack {
-            Form {
-                Section(goal.name) {
-                    Picker("Contributor", selection: $partner) {
-                        Text(model.profile.partnerA.name).tag(PartnerRole.partnerA)
-                        Text(model.profile.partnerB.name).tag(PartnerRole.partnerB)
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 14) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        HStack(spacing: 10) {
+                            SymbolBadge(systemName: goal.iconName, tint: Color(hex: goal.colorHex), size: 36)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(goal.name)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(DuetTheme.textPrimary)
+                                Text("\(model.formatWhole(goal.currentAmount)) of \(model.formatWhole(goal.targetAmount)) saved")
+                                    .font(.caption)
+                                    .foregroundStyle(DuetTheme.textSecondary)
+                            }
+                        }
+
+                        Divider().overlay(DuetTheme.separator)
+
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("CONTRIBUTOR")
+                                .font(.system(size: 11, weight: .semibold))
+                                .tracking(0.6)
+                                .foregroundStyle(DuetTheme.textMuted)
+                            Picker("Contributor", selection: $partner) {
+                                Text(model.profile.partnerA.name).tag(PartnerRole.partnerA)
+                                Text(model.profile.partnerB.name).tag(PartnerRole.partnerB)
+                            }
+                            .pickerStyle(.segmented)
+                        }
+
+                        DuetCurrencyField(label: "Contribution Amount", placeholder: "100", text: $amountText)
+                        DuetLabeledField(label: "Note (Optional)", placeholder: "e.g. Monthly transfer", text: $note)
                     }
-                    TextField("Contribution Amount ($)", text: $amountText)
-                        .keyboardType(.decimalPad)
-                    TextField("Note (optional)", text: $note)
-                }
-            }
-            .navigationTitle("Add Funds")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Add") {
-                        guard let amt = Decimal(string: amountText), amt > 0 else { return }
+                    .duetCard()
+
+                    Button {
+                        guard let amt = Decimal(string: amountText.replacingOccurrences(of: ",", with: "")), amt > 0 else { return }
                         model.contributeToGoal(goalId: goal.id, partner: partner, amount: amt, note: note)
                         DuetHaptics.success()
                         dismiss()
+                    } label: {
+                        Text("Add Funds")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(DuetTheme.canvas)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 14)
+                            .background(
+                                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                    .fill(canAdd ? Color.white : Color.white.opacity(0.3))
+                            )
                     }
-                    .fontWeight(.semibold)
+                    .disabled(!canAdd)
                 }
+                .padding(16)
+            }
+            .background(DuetTheme.canvas.ignoresSafeArea())
+            .navigationTitle("Add Funds")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarColorScheme(.dark, for: .navigationBar)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             }
             .onAppear {
                 partner = model.profile.activeUserRole
             }
         }
-        .presentationDetents([.medium])
+        .presentationDetents([.medium, .large])
     }
 }

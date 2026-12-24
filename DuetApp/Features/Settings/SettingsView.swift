@@ -1,163 +1,68 @@
 import SwiftUI
 import DuetCore
 
-/// Couple profile settings, Fair Split income configurator, Venmo handles, Face ID lock,
-/// Apple Pay Auto-Capture, Two-Phone CloudKit Sync, and CSV tools.
+/// Modern matte-obsidian Settings hub: clear household & partner cards with labeled editors,
+/// instant persistence, visual split ratio bar, Cloudflare sync & Plaid shortcuts, Face ID lock,
+/// and re-launchable Setup Wizard.
 struct SettingsView: View {
     @Environment(DuetAppModel.self) private var model
     @Environment(SecurityLockManager.self) private var lockManager
-    @Environment(CloudSyncManager.self) private var cloudSync
     @Environment(BackendSyncManager.self) private var backendSync
     @Environment(\.dismiss) private var dismiss
 
-    @State private var householdName = ""
-    @State private var partnerAName = ""
-    @State private var partnerAInitials = ""
-    @State private var partnerAIncome = ""
-    @State private var partnerAVenmo = ""
-    @State private var partnerBName = ""
-    @State private var partnerBInitials = ""
-    @State private var partnerBIncome = ""
-    @State private var partnerBVenmo = ""
-    @State private var activeRole: PartnerRole = .partnerA
-    @State private var defaultSplitMode: SplitMode = .even
+    @State private var editingPartnerRole: PartnerRole?
+    @State private var showEditHouseholdName = false
+    @State private var draftHouseholdName = ""
+    @State private var showCloudSync = false
+    @State private var showBankSync = false
     @State private var showCSVSheet = false
     @State private var showApplePaySetup = false
-    @State private var showCloudSync = false
+    @State private var showSetupWizard = false
     @State private var showResetAlert = false
     @State private var showFreshStartAlert = false
 
-    private var previewRatioA: Int {
-        let incA = Double(partnerAIncome) ?? 0
-        let incB = Double(partnerBIncome) ?? 0
-        let total = incA + incB
-        guard total > 0 else { return 50 }
-        return Int(((incA / total) * 100).rounded())
+    private var fairRatioA: Int {
+        let ratio = model.profile.incomeRatioPartnerA
+        return Int((ratio * 100).rounded())
     }
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section("Sync, Capture & Privacy") {
-                    Button {
-                        showCloudSync = true
-                    } label: {
-                        HStack {
-                            Label("Two-Phone Sync (Cloudflare)", systemImage: "bolt.horizontal.icloud")
-                            Spacer()
-                            Text(backendSync.status.label)
-                                .font(.caption)
-                                .foregroundStyle(backendSync.isConfigured ? DuetTheme.mint : DuetTheme.textSecondary)
-                        }
-                    }
-
-                    Button {
-                        showApplePaySetup = true
-                    } label: {
-                        Label("Apple Pay Shortcuts (Optional)", systemImage: "wave.3.right")
-                    }
-
-                    Toggle(isOn: Binding(
-                        get: { lockManager.isLockEnabled },
-                        set: { lockManager.isLockEnabled = $0 }
-                    )) {
-                        Label("Require \(lockManager.biometryDisplayName)", systemImage: lockManager.biometryIconName)
-                    }
-                    .tint(DuetTheme.mint)
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 16) {
+                    householdAndPartnersCard
+                    splitDefaultsCard
+                    syncBanksAndPrivacyCard
+                    toolsAndCategoriesCard
+                    resetSectionCard
                 }
-
-                Section("Household") {
-                    TextField("Household Name", text: $householdName)
-                    Picker("Active Partner on This Phone", selection: $activeRole) {
-                        Text(partnerAName).tag(PartnerRole.partnerA)
-                        Text(partnerBName).tag(PartnerRole.partnerB)
-                    }
-                    Picker("Default Split Mode", selection: $defaultSplitMode) {
-                        ForEach([SplitMode.even, .incomeProportional, .personal, .treat]) { mode in
-                            Text(mode.displayName).tag(mode)
-                        }
-                    }
-                }
-
-                Section("Partner 1") {
-                    TextField("Name", text: $partnerAName)
-                    TextField("Initials (1-2 letters)", text: $partnerAInitials)
-                    HStack {
-                        Text("Monthly Net $")
-                        TextField("5800", text: $partnerAIncome)
-                            .keyboardType(.decimalPad)
-                    }
-                    TextField("Venmo handle (e.g. @alex-k)", text: $partnerAVenmo)
-                        .autocorrectionDisabled()
-                }
-
-                Section("Partner 2") {
-                    TextField("Name", text: $partnerBName)
-                    TextField("Initials (1-2 letters)", text: $partnerBInitials)
-                    HStack {
-                        Text("Monthly Net $")
-                        TextField("4200", text: $partnerBIncome)
-                            .keyboardType(.decimalPad)
-                    }
-                    TextField("Venmo handle (e.g. @maya-lin)", text: $partnerBVenmo)
-                        .autocorrectionDisabled()
-                }
-
-                Section("Fair Split Ratio") {
-                    HStack {
-                        Text("\(partnerAName): \(previewRatioA)%")
-                            .fontWeight(.semibold)
-                            .foregroundStyle(DuetTheme.mint)
-                        Spacer()
-                        Text("\(partnerBName): \(100 - previewRatioA)%")
-                            .fontWeight(.semibold)
-                            .foregroundStyle(DuetTheme.lilac)
-                    }
-                }
-
-                Section("Categories & Data") {
-                    NavigationLink {
-                        ManageCategoriesView()
-                            .environment(model)
-                    } label: {
-                        Label("Manage Categories", systemImage: "tag")
-                    }
-
-                    Button {
-                        showCSVSheet = true
-                    } label: {
-                        Label("Import & Export CSV", systemImage: "tablecells")
-                    }
-
-                    Button {
-                        showFreshStartAlert = true
-                    } label: {
-                        Label("Start Fresh Blank Household", systemImage: "plus.square.on.square")
-                            .foregroundStyle(DuetTheme.textPrimary)
-                    }
-
-                    Button {
-                        showResetAlert = true
-                    } label: {
-                        Label("Reload Demo Data", systemImage: "arrow.counterclockwise")
-                            .foregroundStyle(DuetTheme.amber)
-                    }
-                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
             }
+            .background(DuetTheme.canvas.ignoresSafeArea())
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarColorScheme(.dark, for: .navigationBar)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        saveProfile()
-                        DuetHaptics.success()
-                        dismiss()
-                    }
-                    .fontWeight(.semibold)
+                    Button("Done") { dismiss() }
+                        .fontWeight(.semibold)
                 }
             }
-            .onAppear { loadFromModel() }
+            .sheet(item: $editingPartnerRole) { role in
+                PartnerEditorSheet(role: role)
+                    .environment(model)
+            }
+            .sheet(isPresented: $showCloudSync) {
+                CloudSyncView()
+                    .environment(model)
+                    .environment(backendSync)
+            }
+            .sheet(isPresented: $showBankSync) {
+                BankSyncSheet()
+                    .environment(model)
+                    .environment(backendSync)
+            }
             .sheet(isPresented: $showCSVSheet) {
                 CSVImportExportView()
                     .environment(model)
@@ -166,70 +71,591 @@ struct SettingsView: View {
                 ApplePaySetupView()
                     .environment(model)
             }
-            .sheet(isPresented: $showCloudSync) {
-                CloudSyncView()
-                    .environment(model)
-                    .environment(backendSync)
+            .fullScreenCover(isPresented: $showSetupWizard) {
+                OnboardingView(
+                    isRelaunchFromSettings: true,
+                    onRequestOpenBankSync: {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                            showBankSync = true
+                        }
+                    }
+                )
+                .environment(model)
+                .environment(backendSync)
+                .environment(lockManager)
             }
-            .alert("Reload Demo Data?", isPresented: $showResetAlert) {
-                Button("Reload Demo", role: .destructive) {
+            .alert("Rename Household", isPresented: $showEditHouseholdName) {
+                TextField("Household Name", text: $draftHouseholdName)
+                Button("Save") {
+                    let trimmed = draftHouseholdName.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !trimmed.isEmpty {
+                        var updated = model.profile
+                        updated.householdName = trimmed
+                        model.updateProfile(updated)
+                        DuetHaptics.success()
+                    }
+                }
+                Button("Cancel", role: .cancel) {}
+            }
+            .alert("Reload Demo Household?", isPresented: $showResetAlert) {
+                Button("Load Demo Data", role: .destructive) {
                     model.resetToDemoData()
-                    loadFromModel()
+                    DuetHaptics.tap()
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Replaces current data with the sample household dataset.")
+                Text("Replaces current data with the sample Alex & Maya household.")
             }
             .alert("Start Fresh Blank Household?", isPresented: $showFreshStartAlert) {
                 Button("Start Fresh", role: .destructive) {
-                    saveProfile()
-                    model.startFreshHousehold(profile: model.profile)
+                    model.startFreshHousehold(profile: model.profile, seedStarterAccounts: false)
+                    DuetHaptics.success()
                     dismiss()
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Clears sample transactions and creates two clean Fidelity CMA checking accounts so you can add your real cards and expenses.")
+                Text("Clears sample transactions and accounts so you can link your real banks or log expenses from scratch.")
             }
         }
     }
 
-    private func loadFromModel() {
-        let p = model.profile
-        householdName = p.householdName
-        partnerAName = p.partnerA.name
-        partnerAInitials = p.partnerA.initials
-        partnerAIncome = "\(p.partnerA.monthlyNetIncome)"
-        partnerAVenmo = p.partnerA.venmoHandle ?? ""
-        partnerBName = p.partnerB.name
-        partnerBInitials = p.partnerB.initials
-        partnerBIncome = "\(p.partnerB.monthlyNetIncome)"
-        partnerBVenmo = p.partnerB.venmoHandle ?? ""
-        activeRole = p.activeUserRole
-        defaultSplitMode = p.defaultSplitMode
+    // MARK: - Household & Partners Card
+
+    private var householdAndPartnersCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 12) {
+                ZStack {
+                    PartnerAvatar(partner: model.profile.partnerA, size: 36)
+                        .offset(x: -10)
+                    PartnerAvatar(partner: model.profile.partnerB, size: 36)
+                        .offset(x: 10)
+                }
+                .frame(width: 60, height: 38)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(model.profile.householdName)
+                        .font(.headline.weight(.semibold))
+                        .foregroundStyle(DuetTheme.textPrimary)
+                    Text("Couple Household")
+                        .font(.caption)
+                        .foregroundStyle(DuetTheme.textSecondary)
+                }
+
+                Spacer()
+
+                Button {
+                    draftHouseholdName = model.profile.householdName
+                    showEditHouseholdName = true
+                } label: {
+                    Image(systemName: "pencil")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(DuetTheme.textSecondary)
+                        .frame(width: 30, height: 30)
+                        .background(Circle().fill(DuetTheme.surfaceElevated))
+                }
+            }
+
+            Divider().overlay(DuetTheme.separator)
+
+            // Active partner switcher for this physical phone
+            VStack(alignment: .leading, spacing: 6) {
+                Text("THIS IPHONE BELONGS TO")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(DuetTheme.textMuted)
+
+                Picker("Active Partner", selection: Binding(
+                    get: { model.profile.activeUserRole },
+                    set: { newRole in
+                        var updated = model.profile
+                        updated.activeUserRole = newRole
+                        model.updateProfile(updated)
+                        DuetHaptics.tap()
+                    }
+                )) {
+                    Text(model.profile.partnerA.name).tag(PartnerRole.partnerA)
+                    Text(model.profile.partnerB.name).tag(PartnerRole.partnerB)
+                }
+                .pickerStyle(.segmented)
+            }
+
+            Divider().overlay(DuetTheme.separator)
+
+            VStack(spacing: 10) {
+                partnerProfileRow(partner: model.profile.partnerA, role: .partnerA)
+                Divider().overlay(DuetTheme.separator)
+                partnerProfileRow(partner: model.profile.partnerB, role: .partnerB)
+            }
+        }
+        .duetCard()
     }
 
-    private func saveProfile() {
+    private func partnerProfileRow(partner: Partner, role: PartnerRole) -> some View {
+        let venmoText = PaymentLinkBuilder.sanitizedVenmoHandle(partner.venmoHandle).map { "Venmo @\($0)" }
+        let incomeText = "\(model.formatWhole(partner.monthlyNetIncome))/mo take-home"
+        let subtitle = [venmoText, incomeText].compactMap { $0 }.joined(separator: " · ")
+
+        return Button {
+            editingPartnerRole = role
+            DuetHaptics.tap()
+        } label: {
+            HStack(spacing: 12) {
+                PartnerAvatar(partner: partner, size: 36)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(partner.name)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(DuetTheme.textPrimary)
+                        if model.profile.activeUserRole == role {
+                            Text("You")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(DuetTheme.mint)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Capsule().fill(DuetTheme.mint.opacity(0.14)))
+                        }
+                    }
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(DuetTheme.textSecondary)
+                        .lineLimit(1)
+                }
+
+                Spacer()
+
+                Image(systemName: "chevron.right")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(DuetTheme.textMuted)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - Split Preferences Card
+
+    private var splitDefaultsCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionLabel("Default Split Style")
+
+            Picker("Default Split", selection: Binding(
+                get: { model.profile.defaultSplitMode },
+                set: { newMode in
+                    var updated = model.profile
+                    updated.defaultSplitMode = newMode
+                    model.updateProfile(updated)
+                    DuetHaptics.tap()
+                }
+            )) {
+                Text("50 / 50").tag(SplitMode.even)
+                Text("Fair Split").tag(SplitMode.incomeProportional)
+                Text("Solo").tag(SplitMode.personal)
+            }
+            .pickerStyle(.segmented)
+
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text("Fair Split Ratio")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(DuetTheme.textSecondary)
+                    Spacer()
+                    Text("\(model.profile.partnerA.name) \(fairRatioA)% · \(model.profile.partnerB.name) \(100 - fairRatioA)%")
+                        .font(.caption.weight(.semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(DuetTheme.textPrimary)
+                }
+
+                GeometryReader { geo in
+                    HStack(spacing: 2) {
+                        Capsule()
+                            .fill(DuetTheme.mint)
+                            .frame(width: max(10, geo.size.width * (Double(fairRatioA) / 100.0)))
+                        Capsule()
+                            .fill(DuetTheme.lilac)
+                    }
+                }
+                .frame(height: 5)
+
+                Text("Calculated from each partner's monthly take-home pay. Tap either partner above to adjust.")
+                    .font(.caption2)
+                    .foregroundStyle(DuetTheme.textMuted)
+            }
+            .padding(.top, 2)
+        }
+        .duetCard()
+    }
+
+    // MARK: - Sync, Banks & Privacy Card
+
+    private var syncBanksAndPrivacyCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionLabel("Sync, Banks & Security")
+
+            settingsNavRow(
+                icon: "bolt.horizontal.icloud",
+                tint: backendSync.isConfigured ? DuetTheme.mint : DuetTheme.textSecondary,
+                title: "Two-Phone Sync",
+                subtitle: "Cloudflare Workers + D1 ($0/mo)",
+                trailingBadge: backendSync.status.label,
+                trailingColor: backendSync.isConfigured ? DuetTheme.mint : DuetTheme.textSecondary
+            ) {
+                showCloudSync = true
+            }
+
+            Divider().overlay(DuetTheme.separator)
+
+            settingsNavRow(
+                icon: "building.columns",
+                tint: DuetTheme.cyan,
+                title: "Connected Banks (Plaid)",
+                subtitle: "Chase, Bilt, Amex, Capital One, BoA & Fidelity",
+                trailingBadge: backendSync.isConfigured
+                    ? "\(backendSync.usedTrialSlots)/\(backendSync.maxTrialSlots)"
+                    : "Set up",
+                trailingColor: backendSync.isConfigured ? DuetTheme.textPrimary : DuetTheme.textSecondary
+            ) {
+                showBankSync = true
+            }
+
+            Divider().overlay(DuetTheme.separator)
+
+            HStack(spacing: 12) {
+                SymbolBadge(systemName: lockManager.biometryIconName, tint: DuetTheme.mint, size: 36)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Require \(lockManager.biometryDisplayName)")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(DuetTheme.textPrimary)
+                    Text("Locks app & hides balances in App Switcher")
+                        .font(.caption)
+                        .foregroundStyle(DuetTheme.textSecondary)
+                }
+                Spacer()
+                Toggle("", isOn: Binding(
+                    get: { lockManager.isLockEnabled },
+                    set: { lockManager.isLockEnabled = $0 }
+                ))
+                .labelsHidden()
+                .tint(DuetTheme.mint)
+            }
+        }
+        .duetCard()
+    }
+
+    // MARK: - Tools & Categories Card
+
+    private var toolsAndCategoriesCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionLabel("Tools & Setup")
+
+            NavigationLink {
+                ManageCategoriesView()
+                    .environment(model)
+            } label: {
+                settingsRowContent(
+                    icon: "tag",
+                    tint: DuetTheme.lilac,
+                    title: "Categories",
+                    subtitle: "\(model.data.categories.count) active spending & income categories",
+                    trailingBadge: nil,
+                    trailingColor: DuetTheme.textSecondary
+                )
+            }
+            .buttonStyle(.plain)
+
+            Divider().overlay(DuetTheme.separator)
+
+            settingsNavRow(
+                icon: "tablecells",
+                tint: DuetTheme.cyan,
+                title: "Import & Export CSV",
+                subtitle: "Fidelity CMA & credit card statement tools",
+                trailingBadge: nil,
+                trailingColor: DuetTheme.textSecondary
+            ) {
+                showCSVSheet = true
+            }
+
+            Divider().overlay(DuetTheme.separator)
+
+            settingsNavRow(
+                icon: "wave.3.right",
+                tint: DuetTheme.textSecondary,
+                title: "Apple Pay Shortcuts",
+                subtitle: "Instant tap capture before Plaid posts",
+                trailingBadge: "Optional",
+                trailingColor: DuetTheme.textMuted
+            ) {
+                showApplePaySetup = true
+            }
+
+            Divider().overlay(DuetTheme.separator)
+
+            settingsNavRow(
+                icon: "sparkles",
+                tint: Color.white,
+                title: "Run Setup Wizard",
+                subtitle: "Create a new household or pair a partner's phone",
+                trailingBadge: nil,
+                trailingColor: DuetTheme.textSecondary
+            ) {
+                showSetupWizard = true
+            }
+        }
+        .duetCard()
+    }
+
+    // MARK: - Reset Section
+
+    private var resetSectionCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionLabel("Reset Workspace")
+
+            Button {
+                showFreshStartAlert = true
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "eraser")
+                        .font(.subheadline)
+                        .foregroundStyle(DuetTheme.textPrimary)
+                        .frame(width: 24)
+                    Text("Start Fresh Blank Household")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(DuetTheme.textPrimary)
+                    Spacer()
+                }
+                .padding(.vertical, 4)
+            }
+
+            Divider().overlay(DuetTheme.separator)
+
+            Button {
+                showResetAlert = true
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "arrow.counterclockwise")
+                        .font(.subheadline)
+                        .foregroundStyle(DuetTheme.amber)
+                        .frame(width: 24)
+                    Text("Reload Sample Demo Data")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(DuetTheme.amber)
+                    Spacer()
+                }
+                .padding(.vertical, 4)
+            }
+        }
+        .duetCard()
+    }
+
+    // MARK: - Row Helper
+
+    private func settingsNavRow(
+        icon: String,
+        tint: Color,
+        title: String,
+        subtitle: String,
+        trailingBadge: String?,
+        trailingColor: Color,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button {
+            DuetHaptics.tap()
+            action()
+        } label: {
+            settingsRowContent(
+                icon: icon,
+                tint: tint,
+                title: title,
+                subtitle: subtitle,
+                trailingBadge: trailingBadge,
+                trailingColor: trailingColor
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func settingsRowContent(
+        icon: String,
+        tint: Color,
+        title: String,
+        subtitle: String,
+        trailingBadge: String?,
+        trailingColor: Color
+    ) -> some View {
+        HStack(spacing: 12) {
+            SymbolBadge(systemName: icon, tint: tint, size: 36)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(DuetTheme.textPrimary)
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(DuetTheme.textSecondary)
+                    .lineLimit(1)
+            }
+
+            Spacer()
+
+            if let badge = trailingBadge {
+                Text(badge)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(trailingColor)
+                    .lineLimit(1)
+            }
+
+            Image(systemName: "chevron.right")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(DuetTheme.textMuted)
+        }
+        .contentShape(Rectangle())
+    }
+}
+
+// MARK: - Focused Partner Profile Editor Sheet
+
+private struct PartnerEditorSheet: View {
+    @Environment(DuetAppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+
+    let role: PartnerRole
+
+    @State private var name = ""
+    @State private var venmoHandle = ""
+    @State private var monthlyIncome = ""
+
+    private var partner: Partner {
+        model.profile.partner(for: role)
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 16) {
+                    // Avatar preview
+                    VStack(spacing: 8) {
+                        let previewInitial = String(
+                            (name.trimmingCharacters(in: .whitespacesAndNewlines).first ?? "P")
+                        ).uppercased()
+                        let color = Color(hex: partner.accentHex)
+                        ZStack {
+                            Circle()
+                                .fill(color.opacity(0.18))
+                                .overlay(Circle().strokeBorder(color.opacity(0.5), lineWidth: 1))
+                            Text(previewInitial)
+                                .font(.title.weight(.bold))
+                                .foregroundStyle(color)
+                        }
+                        .frame(width: 64, height: 64)
+
+                        Text(role == .partnerA ? "Partner 1 Profile" : "Partner 2 Profile")
+                            .font(.caption)
+                            .foregroundStyle(DuetTheme.textSecondary)
+                    }
+                    .padding(.top, 8)
+
+                    // First Name
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("FIRST NAME")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(DuetTheme.textMuted)
+                        TextField("First name", text: $name)
+                            .font(.subheadline)
+                            .padding(12)
+                            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(DuetTheme.surfaceElevated))
+                        Text("Shown across split balances, activity badges, and account ownership.")
+                            .font(.caption2)
+                            .foregroundStyle(DuetTheme.textMuted)
+                    }
+                    .duetCard()
+
+                    // Venmo Handle
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("VENMO USERNAME (OPTIONAL)")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(DuetTheme.textMuted)
+                        TextField("@username", text: $venmoHandle)
+                            .font(.subheadline)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .padding(12)
+                            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(DuetTheme.surfaceElevated))
+                        Text("Used to pre-fill the recipient when tapping Pay on Venmo in Settle Up.")
+                            .font(.caption2)
+                            .foregroundStyle(DuetTheme.textMuted)
+                    }
+                    .duetCard()
+
+                    // Monthly Take-Home Income
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("MONTHLY TAKE-HOME PAY (OPTIONAL)")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(DuetTheme.textMuted)
+                        HStack(spacing: 4) {
+                            Text("$")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(DuetTheme.textMuted)
+                            TextField("5000", text: $monthlyIncome)
+                                .font(.subheadline.monospacedDigit())
+                                .keyboardType(.decimalPad)
+                        }
+                        .padding(12)
+                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(DuetTheme.surfaceElevated))
+                        Text("Only used if you choose Fair Split (income-proportional) instead of 50/50. Ignored on 50/50 and Solo expenses.")
+                            .font(.caption2)
+                            .foregroundStyle(DuetTheme.textMuted)
+                    }
+                    .duetCard()
+                }
+                .padding(16)
+            }
+            .background(DuetTheme.canvas.ignoresSafeArea())
+            .navigationTitle("Edit \(partner.name)")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarColorScheme(.dark, for: .navigationBar)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        save()
+                        DuetHaptics.success()
+                        dismiss()
+                    }
+                    .fontWeight(.semibold)
+                }
+            }
+            .onAppear {
+                name = partner.name
+                venmoHandle = partner.venmoHandle ?? ""
+                monthlyIncome = "\(partner.monthlyNetIncome)"
+            }
+        }
+    }
+
+    private func save() {
         var updated = model.profile
-        let nameA = partnerAName.isEmpty ? "Partner A" : partnerAName
-        let nameB = partnerBName.isEmpty ? "Partner B" : partnerBName
-        updated.householdName = householdName.isEmpty ? "\(nameA) & \(nameB)" : householdName
+        let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedName = cleanName.isEmpty ? partner.name : cleanName
+        let resolvedInitial = String(resolvedName.prefix(1)).uppercased()
+        let cleanVenmo = venmoHandle.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedIncome = Decimal(string: monthlyIncome.replacingOccurrences(of: ",", with: "")) ?? partner.monthlyNetIncome
 
-        updated.partnerA.name = nameA
-        let initA = partnerAInitials.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-        updated.partnerA.initials = initA.isEmpty ? String(nameA.prefix(1)).uppercased() : String(initA.prefix(2))
-        updated.partnerA.monthlyNetIncome = Decimal(string: partnerAIncome) ?? updated.partnerA.monthlyNetIncome
-        let venmoA = partnerAVenmo.trimmingCharacters(in: .whitespacesAndNewlines)
-        updated.partnerA.venmoHandle = venmoA.isEmpty ? nil : venmoA
-
-        updated.partnerB.name = nameB
-        let initB = partnerBInitials.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-        updated.partnerB.initials = initB.isEmpty ? String(nameB.prefix(1)).uppercased() : String(initB.prefix(2))
-        updated.partnerB.monthlyNetIncome = Decimal(string: partnerBIncome) ?? updated.partnerB.monthlyNetIncome
-        let venmoB = partnerBVenmo.trimmingCharacters(in: .whitespacesAndNewlines)
-        updated.partnerB.venmoHandle = venmoB.isEmpty ? nil : venmoB
-
-        updated.activeUserRole = activeRole
-        updated.defaultSplitMode = defaultSplitMode
+        let oldDefaultHousehold = "\(updated.partnerA.name) & \(updated.partnerB.name)"
+        if role == .partnerA {
+            updated.partnerA.name = resolvedName
+            updated.partnerA.initials = resolvedInitial
+            updated.partnerA.venmoHandle = cleanVenmo.isEmpty ? nil : cleanVenmo
+            updated.partnerA.monthlyNetIncome = max(0, resolvedIncome)
+        } else {
+            updated.partnerB.name = resolvedName
+            updated.partnerB.initials = resolvedInitial
+            updated.partnerB.venmoHandle = cleanVenmo.isEmpty ? nil : cleanVenmo
+            updated.partnerB.monthlyNetIncome = max(0, resolvedIncome)
+        }
+        // Keep default "PartnerA & PartnerB" household title automatically synced if not custom-named
+        if updated.householdName == oldDefaultHousehold {
+            updated.householdName = "\(updated.partnerA.name) & \(updated.partnerB.name)"
+        }
         model.updateProfile(updated)
     }
 }
