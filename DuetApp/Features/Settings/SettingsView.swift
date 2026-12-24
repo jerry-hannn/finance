@@ -22,7 +22,7 @@ struct SettingsView: View {
     @State private var showFreshStartAlert = false
 
     private var fairRatioA: Int {
-        let ratio = model.profile.incomeRatioPartnerA
+        let ratio = model.profile.partnerAIncomeRatio
         return Int((ratio * 100).rounded())
     }
 

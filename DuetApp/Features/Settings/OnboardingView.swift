@@ -984,8 +984,8 @@ struct OnboardingView: View {
                 monthlyNetIncome: incB,
                 venmoHandle: venmoB.isEmpty ? nil : venmoB
             ),
-            activeUserRole: .partnerA,
             defaultSplitMode: chosenSplitMode,
+            activeUserRole: .partnerA,
             hasCompletedOnboarding: false
         )
         // Start clean with zero fake placeholder accounts
