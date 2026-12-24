@@ -824,25 +824,61 @@ struct OnboardingView: View {
     // MARK: - Reusable Subviews
 
     private var faceIDToggleCard: some View {
-        HStack(spacing: 12) {
-            SymbolBadge(systemName: lockManager.biometryIconName, tint: DuetTheme.mint, size: 38)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Require \(lockManager.biometryDisplayName)")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(DuetTheme.textPrimary)
-                Text("Locks Duet & hides balances in the app switcher")
-                    .font(.caption)
-                    .foregroundStyle(DuetTheme.textSecondary)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                SymbolBadge(systemName: lockManager.biometryIconName, tint: DuetTheme.mint, size: 38)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Require \(lockManager.biometryDisplayName)")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(DuetTheme.textPrimary)
+                    Text("Locks Duet & hides balances in the app switcher")
+                        .font(.caption)
+                        .foregroundStyle(DuetTheme.textSecondary)
+                }
+                Spacer()
+                Toggle("", isOn: Binding(
+                    get: { lockManager.isLockEnabled },
+                    set: { enabled in
+                        if enabled {
+                            Task { await lockManager.requestEnableLock() }
+                        } else {
+                            lockManager.disableLock()
+                        }
+                    }
+                ))
+                .labelsHidden()
+                .tint(DuetTheme.mint)
+                .disabled(lockManager.isAuthenticating)
             }
-            Spacer()
-            Toggle("", isOn: Binding(
-                get: { lockManager.isLockEnabled },
-                set: { lockManager.isLockEnabled = $0 }
-            ))
-            .labelsHidden()
-            .tint(DuetTheme.mint)
+
+            if let statusMessage = lockManager.setupStatusMessage {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(statusMessage)
+                        .font(.caption)
+                        .foregroundStyle(DuetTheme.amber)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    if lockManager.needsSystemSettingsForBiometrics {
+                        #if canImport(UIKit)
+                        Button {
+                            if let url = URL(string: UIApplication.openSettingsURLString) {
+                                UIApplication.shared.open(url)
+                            }
+                        } label: {
+                            Text("Open iOS Settings")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(DuetTheme.mint)
+                        }
+                        #endif
+                    }
+                }
+                .padding(.leading, 50)
+            }
         }
         .duetCard(padding: 14)
+        .onDisappear {
+            lockManager.clearSetupMessage()
+        }
     }
 
     private func splitOptionCard(mode: SplitMode, icon: String, title: String, subtitle: String, badge: String?) -> some View {

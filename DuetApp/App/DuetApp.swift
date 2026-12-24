@@ -88,7 +88,7 @@ struct DuetApp: App {
                     .environment(backendSync)
 
                 // Face ID / Passcode Lock & App-Switcher Privacy Shield
-                if lockManager.isLockEnabled && (!lockManager.isUnlocked || scenePhase != .active) {
+                if lockManager.isLockEnabled && (!lockManager.isUnlocked || (scenePhase != .active && lockManager.shouldShowPrivacyShieldWhenInactive)) {
                     PrivacyLockOverlayView(
                         isUnlocked: lockManager.isUnlocked,
                         biometryName: lockManager.biometryDisplayName,

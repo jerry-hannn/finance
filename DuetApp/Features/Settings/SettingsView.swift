@@ -1,5 +1,8 @@
 import SwiftUI
 import DuetCore
+#if canImport(UIKit)
+import UIKit
+#endif
 
 /// Modern matte-obsidian Settings hub: clear household & partner cards with labeled editors,
 /// instant persistence, visual split ratio bar, Cloudflare sync & Plaid shortcuts, Face ID lock,
@@ -360,23 +363,59 @@ struct SettingsView: View {
 
             Divider().overlay(DuetTheme.separator)
 
-            HStack(spacing: 12) {
-                SymbolBadge(systemName: lockManager.biometryIconName, tint: DuetTheme.mint, size: 36)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Require \(lockManager.biometryDisplayName)")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(DuetTheme.textPrimary)
-                    Text("Locks app & hides balances in App Switcher")
-                        .font(.caption)
-                        .foregroundStyle(DuetTheme.textSecondary)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 12) {
+                    SymbolBadge(systemName: lockManager.biometryIconName, tint: DuetTheme.mint, size: 36)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Require \(lockManager.biometryDisplayName)")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(DuetTheme.textPrimary)
+                        Text("Locks app & hides balances in App Switcher")
+                            .font(.caption)
+                            .foregroundStyle(DuetTheme.textSecondary)
+                    }
+                    Spacer()
+                    Toggle("", isOn: Binding(
+                        get: { lockManager.isLockEnabled },
+                        set: { enabled in
+                            if enabled {
+                                Task { await lockManager.requestEnableLock() }
+                            } else {
+                                lockManager.disableLock()
+                            }
+                        }
+                    ))
+                    .labelsHidden()
+                    .tint(DuetTheme.mint)
+                    .disabled(lockManager.isAuthenticating)
                 }
-                Spacer()
-                Toggle("", isOn: Binding(
-                    get: { lockManager.isLockEnabled },
-                    set: { lockManager.isLockEnabled = $0 }
-                ))
-                .labelsHidden()
-                .tint(DuetTheme.mint)
+
+                if let statusMessage = lockManager.setupStatusMessage {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(statusMessage)
+                            .font(.caption)
+                            .foregroundStyle(DuetTheme.amber)
+                            .fixedSize(horizontal: false, vertical: true)
+
+                        if lockManager.needsSystemSettingsForBiometrics {
+                            #if canImport(UIKit)
+                            Button {
+                                if let url = URL(string: UIApplication.openSettingsURLString) {
+                                    UIApplication.shared.open(url)
+                                }
+                            } label: {
+                                Text("Open iOS Settings")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(DuetTheme.mint)
+                            }
+                            #endif
+                        }
+                    }
+                    .padding(.leading, 48)
+                }
+            }
+            .onDisappear {
+                lockManager.clearSetupMessage()
             }
         }
         .duetCard()
