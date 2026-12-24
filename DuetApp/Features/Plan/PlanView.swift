@@ -5,6 +5,7 @@ import DuetCore
 struct PlanView: View {
     @Environment(DuetAppModel.self) private var model
     @State private var selectedSection: PlanSection = .budgets
+    @State private var showBudgetEditor = false
 
     enum PlanSection: String, CaseIterable, Identifiable {
         case budgets = "Budgets"
@@ -56,6 +57,22 @@ struct PlanView: View {
             .background(DuetTheme.canvas.ignoresSafeArea())
             .navigationTitle("Plan")
             .toolbarColorScheme(.dark, for: .navigationBar)
+            .toolbar {
+                if selectedSection == .budgets {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Edit Budget") {
+                            showBudgetEditor = true
+                            DuetHaptics.tap()
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.white)
+                    }
+                }
+            }
+            .sheet(isPresented: $showBudgetEditor) {
+                BulkBudgetEditorSheet()
+                    .environment(model)
+            }
         }
     }
 }

@@ -20,6 +20,7 @@ struct SettingsView: View {
     @State private var showBankSync = false
     @State private var showCSVSheet = false
     @State private var showApplePaySetup = false
+    @State private var showBudgetEditor = false
     @State private var showSetupWizard = false
     @State private var showResetAlert = false
     @State private var showFreshStartAlert = false
@@ -69,6 +70,10 @@ struct SettingsView: View {
             }
             .sheet(isPresented: $showApplePaySetup) {
                 ApplePaySetupView()
+                    .environment(model)
+            }
+            .sheet(isPresented: $showBudgetEditor) {
+                BulkBudgetEditorSheet()
                     .environment(model)
             }
             .fullScreenCover(isPresented: $showSetupWizard) {
@@ -519,8 +524,24 @@ struct SettingsView: View {
     // MARK: - Tools & Categories Card
 
     private var toolsAndCategoriesCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let totalBudget = model.data.budgets.reduce(Decimal(0)) { $0 + $1.monthlyLimit }
+        return VStack(alignment: .leading, spacing: 12) {
             SectionLabel("Tools")
+
+            settingsNavRow(
+                icon: "chart.bar.xaxis",
+                tint: DuetTheme.mint,
+                title: "Monthly Budget",
+                subtitle: totalBudget > 0
+                    ? "\(model.data.budgets.count) categories"
+                    : "Set category limits",
+                trailingBadge: totalBudget > 0 ? "\(model.formatWhole(totalBudget))/mo" : "Not set",
+                trailingColor: totalBudget > 0 ? DuetTheme.textPrimary : DuetTheme.textMuted
+            ) {
+                showBudgetEditor = true
+            }
+
+            Divider().overlay(DuetTheme.separator)
 
             NavigationLink {
                 ManageCategoriesView()

@@ -282,6 +282,17 @@ struct DashboardView: View {
                     legendItem(color: Color.white.opacity(0.18), label: "Last month")
                     Spacer()
                     Button {
+                        showBudgetSetup = true
+                        DuetHaptics.tap()
+                    } label: {
+                        Text("Edit")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(DuetTheme.textPrimary)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .background(Capsule().fill(DuetTheme.surfaceElevated))
+                    }
+                    Button {
                         onJumpToTab(.plan)
                     } label: {
                         HStack(spacing: 3) {

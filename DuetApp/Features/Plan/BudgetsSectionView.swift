@@ -57,7 +57,7 @@ struct BudgetsSectionView: View {
                                 showBulkEditor = true
                                 DuetHaptics.tap()
                             } label: {
-                                Text("Edit All")
+                                Text("Edit Budget")
                                     .font(.caption.weight(.semibold))
                                     .foregroundStyle(DuetTheme.textPrimary)
                                     .padding(.horizontal, 10)
@@ -136,6 +136,29 @@ struct BudgetsSectionView: View {
                         }
                         .buttonStyle(.plain)
                     }
+
+                    Divider().overlay(DuetTheme.separator).padding(.horizontal, 14)
+
+                    Button {
+                        showBulkEditor = true
+                        DuetHaptics.tap()
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "plus.circle.fill")
+                                .font(.subheadline)
+                                .foregroundStyle(DuetTheme.mint)
+                            Text("Edit Categories & Targets")
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(DuetTheme.textPrimary)
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(DuetTheme.textMuted)
+                        }
+                        .padding(14)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                 }
                 .background(
                     RoundedRectangle(cornerRadius: DuetTheme.cardRadius, style: .continuous)
@@ -503,46 +526,58 @@ struct BulkBudgetEditorSheet: View {
         MonthlyBudgetDraftEditor.totalAmount(from: draftAmounts, categories: model.data.categories)
     }
 
+    private func saveBudgets() {
+        let items = MonthlyBudgetDraftEditor.buildBudgetItems(
+            from: draftAmounts,
+            existingBudgets: model.data.budgets,
+            categories: model.data.categories
+        )
+        model.replaceBudgets(items)
+        DuetHaptics.success()
+        dismiss()
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView(showsIndicators: false) {
-                VStack(spacing: 16) {
-                    MonthlyBudgetDraftEditor(
-                        categories: model.data.categories,
-                        draftAmounts: $draftAmounts,
-                        currencyCode: model.profile.currencyCode
-                    )
-
-                    Button {
-                        let items = MonthlyBudgetDraftEditor.buildBudgetItems(
-                            from: draftAmounts,
-                            existingBudgets: model.data.budgets,
-                            categories: model.data.categories
-                        )
-                        model.replaceBudgets(items)
-                        DuetHaptics.success()
-                        dismiss()
-                    } label: {
-                        Text(liveTotal > 0
-                             ? "Save \(model.formatWhole(liveTotal))/mo Budget"
-                             : "Save Empty Budget")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(DuetTheme.canvas)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 15)
-                            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white))
-                    }
-                }
+                MonthlyBudgetDraftEditor(
+                    categories: model.data.categories,
+                    draftAmounts: $draftAmounts,
+                    currencyCode: model.profile.currencyCode
+                )
                 .padding(16)
+                .padding(.bottom, 12)
             }
             .scrollDismissesKeyboard(.interactively)
             .background(DuetTheme.canvas.ignoresSafeArea())
+            .safeAreaInset(edge: .bottom) {
+                VStack(spacing: 0) {
+                    Divider().overlay(DuetTheme.separator)
+                    Button(action: saveBudgets) {
+                        Text(liveTotal > 0
+                             ? "Save \(model.formatWhole(liveTotal))/mo Budget"
+                             : "Clear Budget")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(DuetTheme.canvas)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 14)
+                            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white))
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                }
+                .background(DuetTheme.canvas.opacity(0.96))
+            }
             .navigationTitle("Monthly Budget")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarColorScheme(.dark, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save", action: saveBudgets)
+                        .fontWeight(.semibold)
                 }
             }
             .onAppear {
