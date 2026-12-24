@@ -35,7 +35,7 @@ struct TransactionsView: View {
             switch selectedFilter {
             case .all: break
             case .unreviewed:
-                if tx.isReviewed || tx.kind != .expense { return false }
+                if tx.isReviewed || tx.kind != .expense || model.isMasked(tx) { return false }
             case .shared:
                 if tx.kind != .expense || !tx.split.mode.isSharedExperience { return false }
             case .solo:
@@ -46,13 +46,20 @@ struct TransactionsView: View {
 
             if !searchText.trimmingCharacters(in: .whitespaces).isEmpty {
                 let q = searchText.lowercased()
-                let catName = model.category(for: tx.categoryId).name.lowercased()
-                let matchesMerchant = tx.merchant.lowercased().contains(q)
-                let matchesNotes = tx.notes.lowercased().contains(q)
-                let matchesTag = tx.tags.contains { $0.lowercased().contains(q) }
-                let matchesCat = catName.contains(q)
-                if !(matchesMerchant || matchesNotes || matchesTag || matchesCat) {
-                    return false
+                if model.isMasked(tx) {
+                    // Never allow search queries to reveal hidden merchant names, notes, tags, or categories
+                    if !("private solo expense".contains(q)) {
+                        return false
+                    }
+                } else {
+                    let catName = model.category(for: tx.categoryId).name.lowercased()
+                    let matchesMerchant = tx.merchant.lowercased().contains(q)
+                    let matchesNotes = tx.notes.lowercased().contains(q)
+                    let matchesTag = tx.tags.contains { $0.lowercased().contains(q) }
+                    let matchesCat = catName.contains(q)
+                    if !(matchesMerchant || matchesNotes || matchesTag || matchesCat) {
+                        return false
+                    }
                 }
             }
 
@@ -145,12 +152,13 @@ struct TransactionsView: View {
                     ForEach(groupedByDay, id: \.0) { day, txs in
                         Section {
                             ForEach(txs) { tx in
+                                let isMasked = model.isMasked(tx)
                                 transactionRow(tx)
                                     .listRowBackground(DuetTheme.surface)
                                     .contentShape(Rectangle())
                                     .onTapGesture { selectedTransaction = tx }
                                     .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                                        if tx.kind == .expense {
+                                        if tx.kind == .expense && !isMasked {
                                             Button {
                                                 model.quickUpdateSplit(transactionId: tx.id, mode: .personal)
                                                 DuetHaptics.success()
@@ -161,21 +169,23 @@ struct TransactionsView: View {
                                         }
                                     }
                                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                                        Button(role: .destructive) {
-                                            model.deleteTransaction(id: tx.id)
-                                            DuetHaptics.warning()
-                                        } label: {
-                                            Label("Delete", systemImage: "trash")
-                                        }
-
-                                        if tx.kind == .expense {
-                                            Button {
-                                                model.quickUpdateSplit(transactionId: tx.id, mode: .even)
-                                                DuetHaptics.success()
+                                        if !isMasked {
+                                            Button(role: .destructive) {
+                                                model.deleteTransaction(id: tx.id)
+                                                DuetHaptics.warning()
                                             } label: {
-                                                Label("50/50", systemImage: "equal")
+                                                Label("Delete", systemImage: "trash")
                                             }
-                                            .tint(DuetTheme.mint)
+
+                                            if tx.kind == .expense {
+                                                Button {
+                                                    model.quickUpdateSplit(transactionId: tx.id, mode: .even)
+                                                    DuetHaptics.success()
+                                                } label: {
+                                                    Label("50/50", systemImage: "equal")
+                                                }
+                                                .tint(DuetTheme.mint)
+                                            }
                                         }
                                     }
                             }
@@ -231,28 +241,33 @@ struct TransactionsView: View {
     }
 
     private func transactionRow(_ tx: DuetCore.Transaction) -> some View {
+        let masked = model.isMasked(tx)
         let cat = model.category(for: tx.categoryId)
         let payer = model.profile.partner(for: tx.paidBy)
         let displayedAmount = model.effectiveAmount(for: tx)
 
         return HStack(spacing: 12) {
             ZStack(alignment: .topTrailing) {
-                CategoryBadge(category: cat, size: 38)
-                if !tx.isReviewed && tx.kind == .expense {
-                    Circle()
-                        .fill(DuetTheme.amber)
-                        .frame(width: 7, height: 7)
-                        .offset(x: 2, y: -2)
+                if masked {
+                    SymbolBadge(systemName: "lock.fill", tint: DuetTheme.textSecondary, size: 38)
+                } else {
+                    CategoryBadge(category: cat, size: 38)
+                    if !tx.isReviewed && tx.kind == .expense {
+                        Circle()
+                            .fill(DuetTheme.amber)
+                            .frame(width: 7, height: 7)
+                            .offset(x: 2, y: -2)
+                    }
                 }
             }
 
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
-                    Text(tx.merchant)
+                    Text(model.displayMerchant(for: tx))
                         .font(.subheadline.weight(.medium))
-                        .foregroundStyle(DuetTheme.textPrimary)
+                        .foregroundStyle(masked ? DuetTheme.textSecondary : DuetTheme.textPrimary)
                         .lineLimit(1)
-                    if !tx.reactions.isEmpty {
+                    if !masked && !tx.reactions.isEmpty {
                         Image(systemName: "bubble.left.fill")
                             .font(.system(size: 10))
                             .foregroundStyle(DuetTheme.textMuted)
@@ -263,7 +278,14 @@ struct TransactionsView: View {
                     Text(payer.name)
                         .font(.caption2)
                         .foregroundStyle(DuetTheme.textSecondary)
-                    if tx.kind == .expense {
+                    if masked {
+                        Text("Private")
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(DuetTheme.textMuted)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2.5)
+                            .background(Capsule().fill(DuetTheme.surfaceElevated))
+                    } else if tx.kind == .expense {
                         SplitModeBadge(mode: tx.split.mode)
                     }
                 }

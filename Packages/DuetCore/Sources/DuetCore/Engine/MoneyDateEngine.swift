@@ -75,9 +75,9 @@ public enum MoneyDateEngine {
 
         let treatsGiven = monthExpenses.filter { $0.split.mode == .treat }.count
 
-        // Largest non-rent expense for the monthly recap.
+        // Largest non-rent, non-private expense for the monthly recap.
         let biggestSplurge = monthExpenses
-            .filter { $0.categoryId != DefaultCategories.rentId }
+            .filter { $0.categoryId != DefaultCategories.rentId && !profile.isTransactionMaskedForActiveViewer($0) }
             .max(by: { $0.amount < $1.amount })
 
         // Count no-spend days up to referenceDate (or full month if past).

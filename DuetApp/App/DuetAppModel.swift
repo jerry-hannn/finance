@@ -30,8 +30,32 @@ public final class DuetAppModel {
 
     public var unreviewedTransactions: [Transaction] {
         data.transactions
-            .filter { !$0.isReviewed && $0.kind == .expense }
+            .filter { !$0.isReviewed && $0.kind == .expense && !data.profile.isTransactionMaskedForActiveViewer($0) }
             .sorted { $0.date > $1.date }
+    }
+
+    public func isMasked(_ transaction: Transaction) -> Bool {
+        data.profile.isTransactionMaskedForActiveViewer(transaction)
+    }
+
+    public func displayMerchant(for transaction: Transaction) -> String {
+        data.profile.displayMerchant(for: transaction)
+    }
+
+    public var isMySoloPrivacyEnabled: Bool {
+        data.profile.hidesSoloDetails(for: data.profile.activeUserRole)
+    }
+
+    public var isPartnerSoloPrivacyEnabled: Bool {
+        let other = data.profile.otherRole(from: data.profile.activeUserRole)
+        return data.profile.hidesSoloDetails(for: other)
+    }
+
+    public func setMySoloPrivacy(_ enabled: Bool) {
+        var updated = data.profile
+        updated.setHidesSoloDetails(enabled, for: updated.activeUserRole)
+        store.updateProfile(updated)
+        syncFromStore()
     }
 
     public var balanceSummary: CoupleBalanceSummary {

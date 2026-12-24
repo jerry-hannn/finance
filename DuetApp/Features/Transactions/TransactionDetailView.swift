@@ -24,43 +24,50 @@ struct TransactionDetailView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 14) {
-                headerCard
+            if model.isMasked(tx) {
+                privateSoloDetailView
+                    .padding(16)
+            } else {
+                VStack(spacing: 14) {
+                    headerCard
 
-                if tx.kind == .expense {
-                    splitBreakdownCard
+                    if tx.kind == .expense {
+                        splitBreakdownCard
+                    }
+
+                    if tx.split.mode == .itemizedReceipt && !tx.split.lineItems.isEmpty {
+                        itemizedReceiptBreakdownCard
+                    }
+
+                    detailsEditCard
+
+                    partnerNotesCard
+
+                    Button(role: .destructive) {
+                        model.deleteTransaction(id: tx.id)
+                        DuetHaptics.warning()
+                        dismiss()
+                    } label: {
+                        Label("Delete Transaction", systemImage: "trash")
+                            .font(.subheadline.weight(.medium))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 13)
+                            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(DuetTheme.coral.opacity(0.12)))
+                            .foregroundStyle(DuetTheme.coral)
+                    }
                 }
-
-                if tx.split.mode == .itemizedReceipt && !tx.split.lineItems.isEmpty {
-                    itemizedReceiptBreakdownCard
-                }
-
-                detailsEditCard
-
-                partnerNotesCard
-
-                Button(role: .destructive) {
-                    model.deleteTransaction(id: tx.id)
-                    DuetHaptics.warning()
-                    dismiss()
-                } label: {
-                    Label("Delete Transaction", systemImage: "trash")
-                        .font(.subheadline.weight(.medium))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 13)
-                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(DuetTheme.coral.opacity(0.12)))
-                        .foregroundStyle(DuetTheme.coral)
-                }
+                .padding(16)
             }
-            .padding(16)
         }
         .background(DuetTheme.canvas.ignoresSafeArea())
-        .navigationTitle("Details")
+        .navigationTitle(model.isMasked(tx) ? "Private Expense" : "Details")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button("Done") {
-                    model.updateTransaction(tx)
+                    if !model.isMasked(tx) {
+                        model.updateTransaction(tx)
+                    }
                     dismiss()
                 }
                 .fontWeight(.semibold)
@@ -79,6 +86,42 @@ struct TransactionDetailView: View {
                     model.updateTransaction(tx)
                 }
             )
+        }
+    }
+
+    private var privateSoloDetailView: some View {
+        let payer = model.profile.partner(for: tx.paidBy)
+        return VStack(spacing: 16) {
+            VStack(spacing: 12) {
+                SymbolBadge(systemName: "lock.fill", tint: DuetTheme.textSecondary, size: 54)
+                Text("Private Solo Expense")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(DuetTheme.textPrimary)
+                Text(model.formatCurrency(tx.amount))
+                    .font(.system(size: 34, weight: .bold))
+                    .tracking(-0.6)
+                    .monospacedDigit()
+                    .foregroundStyle(DuetTheme.textPrimary)
+                HStack(spacing: 8) {
+                    PartnerChip(partner: payer, compact: true)
+                    Text("·").foregroundStyle(DuetTheme.textMuted)
+                    Text(tx.date.formatted(date: .abbreviated, time: .omitted))
+                        .font(.caption)
+                        .foregroundStyle(DuetTheme.textSecondary)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .duetCard(padding: 22)
+
+            VStack(alignment: .leading, spacing: 8) {
+                SectionLabel("Solo Privacy Enabled")
+                Text("\(payer.name) chose to keep Solo expense details private. The merchant name, category, account, and notes are hidden while keeping household totals accurate.")
+                    .font(.caption)
+                    .foregroundStyle(DuetTheme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .duetCard()
         }
     }
 

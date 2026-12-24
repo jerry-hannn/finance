@@ -157,26 +157,26 @@ struct SettingsView: View {
 
             Divider().overlay(DuetTheme.separator)
 
-            // Active partner switcher for this physical phone
-            VStack(alignment: .leading, spacing: 6) {
-                Text("THIS IPHONE BELONGS TO")
-                    .font(.caption2.weight(.semibold))
+            // Read-only device identity (locked during Setup / Join so neither partner can impersonate the other)
+            let activePartner = model.profile.partner(for: model.profile.activeUserRole)
+            HStack(spacing: 10) {
+                Image(systemName: "iphone.gen3")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(DuetTheme.mint)
+                Text("Signed in on this iPhone as **\(activePartner.name)**")
+                    .font(.caption)
+                    .foregroundStyle(DuetTheme.textPrimary)
+                Spacer()
+                Image(systemName: "lock.fill")
+                    .font(.caption2)
                     .foregroundStyle(DuetTheme.textMuted)
-
-                Picker("Active Partner", selection: Binding(
-                    get: { model.profile.activeUserRole },
-                    set: { newRole in
-                        var updated = model.profile
-                        updated.activeUserRole = newRole
-                        model.updateProfile(updated)
-                        DuetHaptics.tap()
-                    }
-                )) {
-                    Text(model.profile.partnerA.name).tag(PartnerRole.partnerA)
-                    Text(model.profile.partnerB.name).tag(PartnerRole.partnerB)
-                }
-                .pickerStyle(.segmented)
             }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .background(
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .fill(DuetTheme.surfaceElevated)
+            )
 
             Divider().overlay(DuetTheme.separator)
 
@@ -288,8 +288,9 @@ struct SettingsView: View {
     // MARK: - Sync, Banks & Privacy Card
 
     private var syncBanksAndPrivacyCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SectionLabel("Sync, Banks & Security")
+        let otherPartner = model.profile.partner(for: model.profile.otherRole(from: model.profile.activeUserRole))
+        return VStack(alignment: .leading, spacing: 12) {
+            SectionLabel("Sync, Banks & Privacy")
 
             settingsNavRow(
                 icon: "bolt.horizontal.icloud",
@@ -315,6 +316,46 @@ struct SettingsView: View {
                 trailingColor: backendSync.isConfigured ? DuetTheme.textPrimary : DuetTheme.textSecondary
             ) {
                 showBankSync = true
+            }
+
+            Divider().overlay(DuetTheme.separator)
+
+            // Per-partner Solo Privacy Control (controls ONLY the signed-in partner's Solo expenses)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 12) {
+                    SymbolBadge(systemName: "eye.slash.fill", tint: DuetTheme.lilac, size: 36)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Private Solo Expenses")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(DuetTheme.textPrimary)
+                        Text("Hide your Solo merchants, notes & categories from \(otherPartner.name)")
+                            .font(.caption)
+                            .foregroundStyle(DuetTheme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer()
+                    Toggle("", isOn: Binding(
+                        get: { model.isMySoloPrivacyEnabled },
+                        set: { enabled in
+                            model.setMySoloPrivacy(enabled)
+                            DuetHaptics.tap()
+                        }
+                    ))
+                    .labelsHidden()
+                    .tint(DuetTheme.mint)
+                }
+
+                if model.isPartnerSoloPrivacyEnabled {
+                    HStack(spacing: 6) {
+                        Image(systemName: "lock.fill")
+                            .font(.caption2)
+                            .foregroundStyle(DuetTheme.textMuted)
+                        Text("\(otherPartner.name) has Private Solo Expenses turned on.")
+                            .font(.caption2)
+                            .foregroundStyle(DuetTheme.textMuted)
+                    }
+                    .padding(.leading, 48)
+                }
             }
 
             Divider().overlay(DuetTheme.separator)

@@ -114,13 +114,18 @@ struct AccountDetailView: View {
                                 if idx > 0 {
                                     Divider().overlay(DuetTheme.separator)
                                 }
+                                let masked = model.isMasked(tx)
                                 let cat = model.category(for: tx.categoryId)
                                 HStack(spacing: 10) {
-                                    CategoryBadge(category: cat, size: 34)
+                                    if masked {
+                                        SymbolBadge(systemName: "lock.fill", tint: DuetTheme.textSecondary, size: 34)
+                                    } else {
+                                        CategoryBadge(category: cat, size: 34)
+                                    }
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(tx.merchant)
+                                        Text(model.displayMerchant(for: tx))
                                             .font(.subheadline.weight(.medium))
-                                            .foregroundStyle(DuetTheme.textPrimary)
+                                            .foregroundStyle(masked ? DuetTheme.textSecondary : DuetTheme.textPrimary)
                                         Text(tx.date.formatted(date: .abbreviated, time: .omitted))
                                             .font(.caption2)
                                             .foregroundStyle(DuetTheme.textMuted)

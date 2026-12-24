@@ -68,6 +68,10 @@ public struct CoupleProfile: Codable, Hashable, Sendable {
     public var monthlyMoneyDateDay: Int
     public var activeUserRole: PartnerRole
     public var hasCompletedOnboarding: Bool
+    /// When true, Partner A's Solo expense details (merchant, notes, category, tags) are masked on Partner B's phone.
+    public var hidePartnerASoloDetails: Bool
+    /// When true, Partner B's Solo expense details (merchant, notes, category, tags) are masked on Partner A's phone.
+    public var hidePartnerBSoloDetails: Bool
 
     public init(
         householdName: String = "Alex & Maya",
@@ -91,7 +95,9 @@ public struct CoupleProfile: Codable, Hashable, Sendable {
         currencyCode: String = "USD",
         monthlyMoneyDateDay: Int = 1,
         activeUserRole: PartnerRole = .partnerA,
-        hasCompletedOnboarding: Bool = true
+        hasCompletedOnboarding: Bool = true,
+        hidePartnerASoloDetails: Bool = false,
+        hidePartnerBSoloDetails: Bool = false
     ) {
         self.householdName = householdName
         self.partnerA = partnerA
@@ -101,6 +107,28 @@ public struct CoupleProfile: Codable, Hashable, Sendable {
         self.monthlyMoneyDateDay = min(max(monthlyMoneyDateDay, 1), 28)
         self.activeUserRole = activeUserRole
         self.hasCompletedOnboarding = hasCompletedOnboarding
+        self.hidePartnerASoloDetails = hidePartnerASoloDetails
+        self.hidePartnerBSoloDetails = hidePartnerBSoloDetails
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case householdName, partnerA, partnerB, defaultSplitMode
+        case currencyCode, monthlyMoneyDateDay, activeUserRole, hasCompletedOnboarding
+        case hidePartnerASoloDetails, hidePartnerBSoloDetails
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.householdName = try c.decode(String.self, forKey: .householdName)
+        self.partnerA = try c.decode(Partner.self, forKey: .partnerA)
+        self.partnerB = try c.decode(Partner.self, forKey: .partnerB)
+        self.defaultSplitMode = try c.decodeIfPresent(SplitMode.self, forKey: .defaultSplitMode) ?? .even
+        self.currencyCode = try c.decodeIfPresent(String.self, forKey: .currencyCode) ?? "USD"
+        self.monthlyMoneyDateDay = min(max(try c.decodeIfPresent(Int.self, forKey: .monthlyMoneyDateDay) ?? 1, 1), 28)
+        self.activeUserRole = try c.decodeIfPresent(PartnerRole.self, forKey: .activeUserRole) ?? .partnerA
+        self.hasCompletedOnboarding = try c.decodeIfPresent(Bool.self, forKey: .hasCompletedOnboarding) ?? true
+        self.hidePartnerASoloDetails = try c.decodeIfPresent(Bool.self, forKey: .hidePartnerASoloDetails) ?? false
+        self.hidePartnerBSoloDetails = try c.decodeIfPresent(Bool.self, forKey: .hidePartnerBSoloDetails) ?? false
     }
 
     public func partner(for role: PartnerRole) -> Partner {
@@ -112,6 +140,36 @@ public struct CoupleProfile: Codable, Hashable, Sendable {
 
     public func otherRole(from role: PartnerRole) -> PartnerRole {
         role == .partnerA ? .partnerB : .partnerA
+    }
+
+    public func hidesSoloDetails(for role: PartnerRole) -> Bool {
+        switch role {
+        case .partnerA: return hidePartnerASoloDetails
+        case .partnerB: return hidePartnerBSoloDetails
+        }
+    }
+
+    public mutating func setHidesSoloDetails(_ hidden: Bool, for role: PartnerRole) {
+        switch role {
+        case .partnerA: hidePartnerASoloDetails = hidden
+        case .partnerB: hidePartnerBSoloDetails = hidden
+        }
+    }
+
+    /// Returns true when the transaction is a private Solo expense owned by the *other* partner
+    /// who has enabled Solo Privacy Controls — masking merchant, notes, tags, category, and account on this phone.
+    public func isTransactionMaskedForActiveViewer(_ tx: Transaction) -> Bool {
+        guard tx.kind == .expense, tx.split.mode == .personal else { return false }
+        guard tx.paidBy != activeUserRole else { return false }
+        return hidesSoloDetails(for: tx.paidBy)
+    }
+
+    public func displayMerchant(for tx: Transaction) -> String {
+        isTransactionMaskedForActiveViewer(tx) ? "Private Solo Expense" : tx.merchant
+    }
+
+    public func displayNotes(for tx: Transaction) -> String {
+        isTransactionMaskedForActiveViewer(tx) ? "" : tx.notes
     }
 
     /// Partner A's share (0.0...1.0) under Income-Proportional ("Fair Split") mode.

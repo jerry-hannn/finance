@@ -8,9 +8,18 @@ public enum WorkspaceMerger {
     public static func merge(local: DuetWorkspaceData, remote: DuetWorkspaceData) -> DuetWorkspaceData {
         let combinedDeleted = local.deletedRecordIds.union(remote.deletedRecordIds)
 
-        // Profile: prefer the more recently modified workspace, while keeping device-local `activeUserRole`!
+        // Profile: prefer the more recently modified workspace, keep device-local `activeUserRole`,
+        // and treat each phone as authoritative for its own partner's Solo Privacy setting!
         var mergedProfile = remote.lastModifiedAt > local.lastModifiedAt ? remote.profile : local.profile
         mergedProfile.activeUserRole = local.profile.activeUserRole
+        switch local.profile.activeUserRole {
+        case .partnerA:
+            mergedProfile.hidePartnerASoloDetails = local.profile.hidePartnerASoloDetails
+            mergedProfile.hidePartnerBSoloDetails = remote.profile.hidePartnerBSoloDetails
+        case .partnerB:
+            mergedProfile.hidePartnerBSoloDetails = local.profile.hidePartnerBSoloDetails
+            mergedProfile.hidePartnerASoloDetails = remote.profile.hidePartnerASoloDetails
+        }
 
         // Transactions: union by ID, resolve edits by `updatedAt` (with reaction union!), honor tombstones.
         let mergedTransactions = mergeTransactions(

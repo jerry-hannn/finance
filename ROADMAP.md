@@ -30,7 +30,7 @@ Living checklist tracking everything needed to take **Duet** from a polished sin
 ## Phase 3 — Power Features & Polish
 - [ ] **Camera Receipt OCR (`VisionKit` + `Vision`)**: Snap a photo of Trader Joe's / Costco / restaurant receipts to auto-extract line items, tax, and tip into `ItemizedReceiptSheet`.
 - [ ] **SwiftData / SQLite Storage Migration**: Replace single-file JSON with indexed local database + versioned migrations and per-record conflict resolution for multi-year transaction histories.
-- [ ] **Solo Privacy Controls**: Optional toggle to mask Solo transaction merchants/notes from the other partner while still including totals in household cashflow/net worth (if desired).
+- [x] **Solo Privacy Controls**: Locked device partner identity (removed casual profile switching in Settings) and added per-partner **Private Solo Expenses** toggle masking the other partner's Solo merchant names, categories, notes, tags, search results, Swipe-to-Sort cards, Account Activity rows, Money Date splurges, and CSV exports while keeping aggregate household totals accurate.
 - [ ] **Push Notifications (APNs)**: Notify partner on new shared splits, monthly Money Date reminders, and recorded settlements.
 - [ ] **Live Market Quotes for Investments**: Pull daily/delayed prices for Fidelity/Vanguard ETFs and crypto holdings so Net Worth stays fresh automatically.
 - [ ] **iOS Widgets & Lock Screen**: WidgetKit widgets for live settle-up tab balance, monthly budget pace, and one-tap Quick Log.

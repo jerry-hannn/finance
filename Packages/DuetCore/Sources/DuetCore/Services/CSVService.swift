@@ -152,21 +152,22 @@ public enum CSVService {
         ]
 
         for tx in transactions.sorted(by: { $0.date > $1.date }) {
+            let masked = profile.isTransactionMaskedForActiveViewer(tx)
             let split = SplitEngine.computeSplit(for: tx, profile: profile)
             let signedAmount = tx.kind == .expense ? -tx.amount : tx.amount
             let row = [
                 df.string(from: tx.date),
-                escapeCSV(tx.merchant),
+                escapeCSV(masked ? "Private Solo Expense" : tx.merchant),
                 "\(CurrencyFormatter.roundCents(signedAmount))",
                 tx.kind.displayName,
-                escapeCSV(catMap[tx.categoryId] ?? "Uncategorized"),
-                escapeCSV(acctMap[tx.accountId] ?? "Manual Account"),
+                escapeCSV(masked ? "Private" : (catMap[tx.categoryId] ?? "Uncategorized")),
+                escapeCSV(masked ? "Private Account" : (acctMap[tx.accountId] ?? "Manual Account")),
                 escapeCSV(profile.partner(for: tx.paidBy).name),
                 escapeCSV(tx.split.mode.displayName),
                 "\(split.partnerAShare)",
                 "\(split.partnerBShare)",
                 tx.isReviewed ? "Yes" : "No",
-                escapeCSV(tx.notes)
+                escapeCSV(masked ? "" : tx.notes)
             ].joined(separator: ",")
             lines.append(row)
         }

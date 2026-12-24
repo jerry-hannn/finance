@@ -269,4 +269,105 @@ final class PhaseTwoPlaidTests: XCTestCase {
         XCTAssertEqual(phone1.data.transactions.count, 0)
         XCTAssertEqual(phone1.data.accounts.count, 0)
     }
+
+    func testSoloPrivacyMasksOnlyOtherPartnersSoloExpensesAcrossUIExportAndMoneyDate() {
+        var profile = CoupleProfile(
+            householdName: "Jerry & Alyssa",
+            partnerA: Partner(role: .partnerA, name: "Jerry", initials: "J", accentHex: "#34D399", monthlyNetIncome: 6000),
+            partnerB: Partner(role: .partnerB, name: "Alyssa", initials: "A", accentHex: "#A78BFA", monthlyNetIncome: 5000),
+            activeUserRole: .partnerA,
+            hidePartnerASoloDetails: false,
+            hidePartnerBSoloDetails: true
+        )
+
+        let acctId = UUID()
+        let refDate = Date()
+        let alyssaSoloGift = Transaction(
+            date: refDate,
+            merchant: "Tiffany & Co Surprise",
+            amount: 450,
+            kind: .expense,
+            categoryId: DefaultCategories.shoppingId,
+            accountId: acctId,
+            paidBy: .partnerB,
+            split: .personal,
+            notes: "Jerry's birthday gift"
+        )
+        let alyssaSharedDinner = Transaction(
+            date: refDate,
+            merchant: "Osteria Mozza",
+            amount: 180,
+            kind: .expense,
+            categoryId: DefaultCategories.diningId,
+            accountId: acctId,
+            paidBy: .partnerB,
+            split: .even
+        )
+        let jerrySolo = Transaction(
+            date: refDate,
+            merchant: "Golf Range",
+            amount: 60,
+            kind: .expense,
+            categoryId: DefaultCategories.wellnessId,
+            accountId: acctId,
+            paidBy: .partnerA,
+            split: .personal
+        )
+
+        // On Jerry's phone (partnerA): Alyssa's Solo is masked, Alyssa's Shared is visible, Jerry's own Solo is visible
+        XCTAssertTrue(profile.isTransactionMaskedForActiveViewer(alyssaSoloGift))
+        XCTAssertEqual(profile.displayMerchant(for: alyssaSoloGift), "Private Solo Expense")
+        XCTAssertEqual(profile.displayNotes(for: alyssaSoloGift), "")
+        XCTAssertFalse(profile.isTransactionMaskedForActiveViewer(alyssaSharedDinner))
+        XCTAssertFalse(profile.isTransactionMaskedForActiveViewer(jerrySolo))
+
+        // CSV export on Jerry's phone must NOT leak Tiffany or notes
+        let csv = CSVService.exportTransactions(
+            [alyssaSoloGift, alyssaSharedDinner],
+            categories: DefaultCategories.all,
+            accounts: [Account(id: acctId, name: "Alyssa Amex", institution: "Amex", type: .creditCard, ownership: .partnerB, balance: 630)],
+            profile: profile
+        )
+        XCTAssertTrue(csv.contains("Private Solo Expense"))
+        XCTAssertFalse(csv.contains("Tiffany"))
+        XCTAssertFalse(csv.contains("birthday gift"))
+        XCTAssertTrue(csv.contains("Osteria Mozza"))
+
+        // MoneyDate biggestSplurge must NOT leak Alyssa's private $450 gift to Jerry
+        let report = MoneyDateEngine.generateReport(
+            for: MonthKey(date: refDate),
+            profile: profile,
+            accounts: [],
+            transactions: [alyssaSoloGift, alyssaSharedDinner],
+            settlements: [],
+            categories: DefaultCategories.all,
+            budgets: [],
+            recurring: [],
+            goals: [],
+            referenceDate: refDate
+        )
+        XCTAssertEqual(report.biggestSplurge?.merchant, "Osteria Mozza")
+
+        // On Alyssa's phone (partnerB): she sees her own Solo gift in full!
+        profile.activeUserRole = .partnerB
+        XCTAssertFalse(profile.isTransactionMaskedForActiveViewer(alyssaSoloGift))
+        XCTAssertEqual(profile.displayMerchant(for: alyssaSoloGift), "Tiffany & Co Surprise")
+    }
+
+    func testWorkspaceMergerKeepsEachPhoneAuthoritativeForOwnSoloPrivacyFlag() {
+        let now = Date()
+        var phoneAProfile = CoupleProfile(activeUserRole: .partnerA, hidePartnerASoloDetails: true, hidePartnerBSoloDetails: false)
+        var phoneBProfile = CoupleProfile(activeUserRole: .partnerB, hidePartnerASoloDetails: false, hidePartnerBSoloDetails: true)
+        phoneAProfile.householdName = "Jerry & Alyssa"
+        phoneBProfile.householdName = "Jerry & Alyssa"
+
+        let phoneAData = DuetWorkspaceData(lastModifiedAt: now, profile: phoneAProfile)
+        let phoneBData = DuetWorkspaceData(lastModifiedAt: now.addingTimeInterval(10), profile: phoneBProfile)
+
+        // When Phone A merges newer Phone B snapshot: Phone A keeps its own true flag AND adopts Phone B's true flag!
+        let mergedOnA = WorkspaceMerger.merge(local: phoneAData, remote: phoneBData)
+        XCTAssertEqual(mergedOnA.profile.activeUserRole, .partnerA)
+        XCTAssertTrue(mergedOnA.profile.hidePartnerASoloDetails)
+        XCTAssertTrue(mergedOnA.profile.hidePartnerBSoloDetails)
+    }
 }
