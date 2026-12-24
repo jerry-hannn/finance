@@ -335,6 +335,11 @@ public final class DuetAppModel {
         syncFromStore(notifySync: false)
     }
 
+    public func adoptRemoteWorkspace(_ remote: DuetWorkspaceData) {
+        store.replaceWithRemoteWorkspace(remote)
+        syncFromStore(notifySync: false)
+    }
+
     @discardableResult
     public func ingestPlaidFeed(_ feed: PlaidFeedPayload, showToastSummary: Bool = true) -> IngestionBatchReport {
         let report = store.ingestPlaidFeed(feed)

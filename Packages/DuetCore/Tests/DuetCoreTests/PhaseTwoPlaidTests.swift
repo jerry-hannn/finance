@@ -241,4 +241,32 @@ final class PhaseTwoPlaidTests: XCTestCase {
         XCTAssertEqual(hint.suggestedMethod, .venmo)
         XCTAssertEqual(hint.amount, 215.50)
     }
+
+    func testJoinAdoptsRemoteWorkspaceWithoutDoublingDemoDataAndPreservesLocalRole() {
+        let phone1 = DuetStore(data: DemoDataFactory.makeDemoWorkspace())
+        var phone2Initial = DemoDataFactory.makeDemoWorkspace()
+        phone2Initial.profile.activeUserRole = .partnerB
+        let phone2 = DuetStore(data: phone2Initial)
+
+        // Joining adopts Phone 1's exact household rather than unioning two independent demo sets
+        phone2.replaceWithRemoteWorkspace(phone1.data)
+
+        XCTAssertEqual(phone2.data.transactions.count, phone1.data.transactions.count)
+        XCTAssertEqual(phone2.data.accounts.count, phone1.data.accounts.count)
+        XCTAssertEqual(phone2.data.profile.activeUserRole, .partnerB)
+    }
+
+    func testStartFreshBlankHouseholdTombstonesPriorRecordsAcrossSyncedPhones() {
+        let phone1 = DuetStore(data: DemoDataFactory.makeDemoWorkspace())
+        let staleRemoteSnapshot = phone1.data
+        XCTAssertGreaterThan(staleRemoteSnapshot.transactions.count, 5)
+
+        phone1.startFreshBlankHousehold(profile: phone1.data.profile)
+        XCTAssertEqual(phone1.data.transactions.count, 0)
+
+        // Merging with an older remote snapshot containing demo records must NOT resurrect them
+        phone1.mergeRemoteWorkspace(staleRemoteSnapshot)
+        XCTAssertEqual(phone1.data.transactions.count, 0)
+        XCTAssertEqual(phone1.data.accounts.count, 2)
+    }
 }

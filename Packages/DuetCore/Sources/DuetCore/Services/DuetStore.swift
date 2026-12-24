@@ -161,10 +161,32 @@ public final class DuetStore {
         return false
     }
 
-    /// Merges a remote household snapshot (e.g. from CloudKit) into local state and persists.
+    /// Merges a remote household snapshot into local state and persists.
     public func mergeRemoteWorkspace(_ remote: DuetWorkspaceData) {
         data = WorkspaceMerger.merge(local: data, remote: remote)
         persistIfNeeded()
+    }
+
+    /// Replaces local state with a joined remote household (e.g. when Phone 2 pairs via invite code),
+    /// preserving only this device's local `activeUserRole` so pre-join sample data is never duplicated.
+    public func replaceWithRemoteWorkspace(_ remote: DuetWorkspaceData) {
+        let localRole = data.profile.activeUserRole
+        var adopted = remote
+        adopted.profile.activeUserRole = localRole
+        data = adopted
+        persistIfNeeded()
+    }
+
+    private func collectAllRecordIds(from workspace: DuetWorkspaceData) -> Set<UUID> {
+        var ids = workspace.deletedRecordIds
+        ids.formUnion(workspace.accounts.map(\.id))
+        ids.formUnion(workspace.holdings.map(\.id))
+        ids.formUnion(workspace.transactions.map(\.id))
+        ids.formUnion(workspace.settlements.map(\.id))
+        ids.formUnion(workspace.recurringItems.map(\.id))
+        ids.formUnion(workspace.goals.map(\.id))
+        ids.formUnion(workspace.rules.map(\.id))
+        return ids
     }
 
     private func touchWorkspace() {
@@ -180,11 +202,15 @@ public final class DuetStore {
     }
 
     public func resetToDemoData(referenceDate: Date = Date()) {
-        data = DemoDataFactory.makeDemoWorkspace(referenceDate: referenceDate)
+        let tombstones = collectAllRecordIds(from: data)
+        var freshDemo = DemoDataFactory.makeDemoWorkspace(referenceDate: referenceDate)
+        freshDemo.deletedRecordIds.formUnion(tombstones)
+        data = freshDemo
         touchWorkspace()
     }
 
     public func startFreshBlankHousehold(profile: CoupleProfile) {
+        let tombstones = collectAllRecordIds(from: data)
         var cleanProfile = profile
         cleanProfile.hasCompletedOnboarding = true
         let defaultBudgets: [BudgetItem] = [
@@ -199,6 +225,7 @@ public final class DuetStore {
             BudgetItem(categoryId: DefaultCategories.wellnessId, monthlyLimit: 150)
         ]
         data = DuetWorkspaceData(
+            deletedRecordIds: tombstones,
             profile: cleanProfile,
             accounts: [
                 Account(

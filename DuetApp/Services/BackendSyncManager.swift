@@ -67,6 +67,9 @@ public final class BackendSyncManager {
 
     private let authPresenter = PlaidWebAuthPresenter()
     private var debouncedSyncTask: Task<Void, Never>?
+    private var foregroundPollTask: Task<Void, Never>?
+    private var hasLocalUnsyncedChanges: Bool = false
+    private var isSyncInFlight: Bool = false
 
     public init() {
         let savedURL = UserDefaults.standard.string(forKey: Self.workerURLKey) ?? ""
@@ -120,9 +123,11 @@ public final class BackendSyncManager {
             hasSyncToken = true
             inviteCode = created.inviteCode
             remoteVersion = 0
+            hasLocalUnsyncedChanges = true
 
-            // Immediately push this phone's current household workspace to D1
-            await syncAll(model: model)
+            // Immediately push this phone's household workspace as version 1 in D1
+            await syncAll(model: model, forcePush: true)
+            startForegroundPolling(model: model)
         } catch {
             status = .error(error.localizedDescription)
             throw error
@@ -138,9 +143,27 @@ public final class BackendSyncManager {
             KeychainStore.save(joined.syncToken, forKey: Self.keychainTokenKey)
             hasSyncToken = true
             inviteCode = joined.inviteCode
-            remoteVersion = 0
+            hasLocalUnsyncedChanges = false
 
-            await syncAll(model: model)
+            // Replace this phone's pre-join sample/stub state with the partner's live household!
+            let envelope = try await client.fetchWorkspace(token: joined.syncToken)
+            if let remoteWorkspace = envelope.workspace {
+                model.adoptRemoteWorkspace(remoteWorkspace)
+                remoteVersion = envelope.version
+            } else {
+                remoteVersion = 0
+                hasLocalUnsyncedChanges = true
+                await syncAll(model: model, forcePush: true)
+            }
+
+            if let feed = try? await client.fetchPlaidFeed(token: joined.syncToken) {
+                applyPlaidFeed(feed, to: model, showToastOnChanges: false)
+            }
+
+            let now = Date()
+            lastSyncedAt = now
+            status = .synced(now)
+            startForegroundPolling(model: model)
         } catch {
             status = .error(error.localizedDescription)
             throw error
@@ -149,8 +172,10 @@ public final class BackendSyncManager {
 
     public func disconnectHousehold() {
         debouncedSyncTask?.cancel()
+        foregroundPollTask?.cancel()
         KeychainStore.delete(forKey: Self.keychainTokenKey)
         hasSyncToken = false
+        hasLocalUnsyncedChanges = false
         inviteCode = nil
         remoteVersion = 0
         plaidItems = []
@@ -160,66 +185,100 @@ public final class BackendSyncManager {
         status = .notConfigured
     }
 
-    // MARK: - Two-Phone Workspace Sync + Cached Plaid Feed Refresh
+    // MARK: - Two-Phone Workspace Sync + Foreground Auto-Polling
 
-    /// Schedules a gentle debounced background sync after local swipes/edits so partner's phone stays fresh.
-    public func scheduleBackgroundSync(model: DuetAppModel) {
+    public func startForegroundPolling(model: DuetAppModel) {
         guard isConfigured else { return }
-        debouncedSyncTask?.cancel()
-        debouncedSyncTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 1_500_000_000)
-            guard !Task.isCancelled else { return }
-            await self?.syncAll(model: model)
+        foregroundPollTask?.cancel()
+        foregroundPollTask = Task { [weak self, weak model] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 6_000_000_000)
+                guard !Task.isCancelled, let self, let model, self.isConfigured else { break }
+                await self.syncAll(model: model, forcePush: false, silent: true)
+            }
         }
     }
 
-    /// Pulls remote workspace + merges via WorkspaceMerger, pushes cleanly (retrying once on 409 conflict),
-    /// and pulls the latest cached Plaid feed from Cloudflare D1.
-    public func syncAll(model: DuetAppModel) async {
+    public func stopForegroundPolling() {
+        foregroundPollTask?.cancel()
+        foregroundPollTask = nil
+    }
+
+    /// Schedules a quick debounced push after local swipes/edits so partner's phone sees changes within seconds.
+    public func scheduleBackgroundSync(model: DuetAppModel) {
+        guard isConfigured else { return }
+        hasLocalUnsyncedChanges = true
+        debouncedSyncTask?.cancel()
+        debouncedSyncTask = Task { [weak self, weak model] in
+            try? await Task.sleep(nanoseconds: 800_000_000)
+            guard !Task.isCancelled, let self, let model else { return }
+            await self.syncAll(model: model, forcePush: true, silent: true)
+        }
+    }
+
+    /// Pulls remote workspace updates, merges via WorkspaceMerger when remote is newer,
+    /// pushes local changes when dirty (retrying once on 409 conflict), and pulls cached Plaid feed.
+    public func syncAll(model: DuetAppModel, forcePush: Bool = false, silent: Bool = false) async {
         guard isConfigured, let token = currentToken() else {
             status = .notConfigured
             return
         }
+        guard !isSyncInFlight else { return }
+        isSyncInFlight = true
+        defer { isSyncInFlight = false }
 
-        status = .syncing
+        if !silent {
+            status = .syncing
+        }
+
         do {
             let client = try makeClient()
 
-            // 1. Pull remote workspace and merge cleanly
+            // 1. Check remote workspace version and merge only if remote changed (or first sync)
             let envelope = try await client.fetchWorkspace(token: token)
             if let code = envelope.inviteCode, !code.isEmpty {
                 inviteCode = code
             }
+            let remoteChanged = (envelope.version > remoteVersion) || (remoteVersion == 0 && envelope.workspace != nil)
             var baseVersion = envelope.version
-            if let remoteWorkspace = envelope.workspace {
+
+            if remoteChanged, let remoteWorkspace = envelope.workspace {
                 model.mergeRemoteWorkspace(remoteWorkspace)
+                remoteVersion = envelope.version
             }
 
-            // 2. Pull cached Plaid webhook/cron feed into local store before pushing merged state
-            if let feed = try? await client.fetchPlaidFeed(token: token) {
-                applyPlaidFeed(feed, to: model, showToastOnChanges: false)
-            }
-
-            // 3. Push merged workspace with optimistic concurrency control
-            let pushResult = try await client.pushWorkspace(
-                token: token,
-                baseVersion: baseVersion,
-                workspace: model.data
-            )
-            switch pushResult {
-            case .saved(let newVersion, _):
-                remoteVersion = newVersion
-            case .conflict(let latestVersion, let latestRemote):
-                if let latestRemote {
-                    model.mergeRemoteWorkspace(latestRemote)
+            // 2. Refresh cached Plaid feed on manual sync or when remote changed
+            if !silent || remoteChanged {
+                if let feed = try? await client.fetchPlaidFeed(token: token) {
+                    applyPlaidFeed(feed, to: model, showToastOnChanges: false)
                 }
-                baseVersion = latestVersion
-                if case .saved(let resolvedVersion, _) = try await client.pushWorkspace(
+            }
+
+            // 3. Push only if this phone has local edits, manual Sync Now was pressed, or remote is empty
+            let shouldPush = hasLocalUnsyncedChanges || forcePush || envelope.workspace == nil
+            if shouldPush {
+                let pushResult = try await client.pushWorkspace(
                     token: token,
                     baseVersion: baseVersion,
                     workspace: model.data
-                ) {
-                    remoteVersion = resolvedVersion
+                )
+                switch pushResult {
+                case .saved(let newVersion, _):
+                    remoteVersion = newVersion
+                    hasLocalUnsyncedChanges = false
+                case .conflict(let latestVersion, let latestRemote):
+                    if let latestRemote {
+                        model.mergeRemoteWorkspace(latestRemote)
+                    }
+                    baseVersion = latestVersion
+                    if case .saved(let resolvedVersion, _) = try await client.pushWorkspace(
+                        token: token,
+                        baseVersion: baseVersion,
+                        workspace: model.data
+                    ) {
+                        remoteVersion = resolvedVersion
+                        hasLocalUnsyncedChanges = false
+                    }
                 }
             }
 
@@ -227,7 +286,9 @@ public final class BackendSyncManager {
             lastSyncedAt = now
             status = .synced(now)
         } catch {
-            status = .error(error.localizedDescription)
+            if !silent {
+                status = .error(error.localizedDescription)
+            }
         }
     }
 
@@ -283,7 +344,8 @@ public final class BackendSyncManager {
                     model.showToast("Linked \(instName)")
                 }
                 applyPlaidFeed(feed, to: model, showToastOnChanges: true)
-                await syncAll(model: model)
+                hasLocalUnsyncedChanges = true
+                await syncAll(model: model, forcePush: true)
                 DuetHaptics.success()
             }
         } catch {
@@ -305,7 +367,8 @@ public final class BackendSyncManager {
             let client = try makeClient()
             let feed = try await client.syncPlaidNow(token: token)
             applyPlaidFeed(feed, to: model, showToastOnChanges: true)
-            await syncAll(model: model)
+            hasLocalUnsyncedChanges = true
+            await syncAll(model: model, forcePush: true)
             DuetHaptics.success()
         } catch {
             lastPlaidError = error.localizedDescription

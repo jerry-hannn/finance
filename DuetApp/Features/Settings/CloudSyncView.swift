@@ -144,7 +144,7 @@ struct CloudSyncView: View {
         VStack(spacing: 10) {
             Button {
                 Task {
-                    await backendSync.syncAll(model: model)
+                    await backendSync.syncAll(model: model, forcePush: true)
                     DuetHaptics.tap()
                 }
             } label: {

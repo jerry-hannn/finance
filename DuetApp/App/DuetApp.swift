@@ -110,11 +110,13 @@ struct DuetApp: App {
                         Task { await lockManager.authenticate() }
                     }
                     if backendSync.isConfigured {
-                        Task { await backendSync.syncAll(model: model) }
+                        Task { await backendSync.syncAll(model: model, forcePush: false) }
+                        backendSync.startForegroundPolling(model: model)
                     } else if cloudSync.isSyncEnabled {
                         Task { await cloudSync.syncNow(model: model) }
                     }
                 case .background:
+                    backendSync.stopForegroundPolling()
                     lockManager.lockIfEnabled()
                 default:
                     break
@@ -131,7 +133,8 @@ struct DuetApp: App {
                     syncRef.scheduleBackgroundSync(model: modelRef)
                 }
                 if backendSync.isConfigured {
-                    Task { await backendSync.syncAll(model: model) }
+                    Task { await backendSync.syncAll(model: model, forcePush: false) }
+                    backendSync.startForegroundPolling(model: model)
                 }
                 #if canImport(UIKit) && canImport(CloudKit)
                 appDelegate.onAcceptCloudKitShare = { metadata in
