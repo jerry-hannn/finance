@@ -62,13 +62,12 @@ public enum WorkspaceMerger {
             preferRemoteOnTie: remote.lastModifiedAt > local.lastModifiedAt
         ).sorted { $0.date > $1.date }
 
-        // Budgets: keyed by categoryId.
-        let mergedBudgets = mergeUnion(
+        // Budgets: keyed by categoryId, tombstoned by BudgetItem.id so removing a budget never deletes the category.
+        let mergedBudgets = mergeBudgets(
             local: local.budgets,
             remote: remote.budgets,
             deleted: combinedDeleted,
-            id: \.categoryId,
-            preferRemoteOnTie: remote.lastModifiedAt > local.lastModifiedAt
+            preferRemote: remote.lastModifiedAt > local.lastModifiedAt
         )
 
         // Recurring: union by ID, prefer later `nextDueDate` or remote if newer.
@@ -180,6 +179,24 @@ public enum WorkspaceMerger {
                 map[g.id] = winner
             } else {
                 map[g.id] = g
+            }
+        }
+        return Array(map.values)
+    }
+
+    private static func mergeBudgets(
+        local: [BudgetItem],
+        remote: [BudgetItem],
+        deleted: Set<UUID>,
+        preferRemote: Bool
+    ) -> [BudgetItem] {
+        var map: [UUID: BudgetItem] = [:]
+        for item in local where !deleted.contains(item.id) {
+            map[item.categoryId] = item
+        }
+        for item in remote where !deleted.contains(item.id) {
+            if map[item.categoryId] == nil || preferRemote {
+                map[item.categoryId] = item
             }
         }
         return Array(map.values)

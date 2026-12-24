@@ -11,6 +11,7 @@ struct DashboardView: View {
 
     @State private var showReviewQueue = false
     @State private var showSettleUp = false
+    @State private var showBudgetSetup = false
 
     var body: some View {
         NavigationStack {
@@ -53,6 +54,10 @@ struct DashboardView: View {
         }
         .sheet(isPresented: $showSettleUp) {
             SettleUpSheet()
+                .environment(model)
+        }
+        .sheet(isPresented: $showBudgetSetup) {
+            BulkBudgetEditorSheet()
                 .environment(model)
         }
     }
@@ -208,57 +213,85 @@ struct DashboardView: View {
         let isUnderPace = delta <= 0
 
         return VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 4) {
-                    SectionLabel("Spending Pace")
-
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+            if overview.totalEffectiveBudget <= 0 {
+                HStack(alignment: .center, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        SectionLabel("Spending Pace")
                         Text(model.formatWhole(overview.totalSpent))
                             .font(.system(size: 30, weight: .semibold))
                             .tracking(-0.6)
                             .monospacedDigit()
                             .foregroundStyle(DuetTheme.textPrimary)
-                        Text("of \(model.formatWhole(overview.totalEffectiveBudget))")
-                            .font(.subheadline)
-                            .foregroundStyle(DuetTheme.textMuted)
+                        Text("Spent this month · no budget target set")
+                            .font(.caption)
+                            .foregroundStyle(DuetTheme.textSecondary)
+                    }
+                    Spacer()
+                    Button {
+                        showBudgetSetup = true
+                        DuetHaptics.tap()
+                    } label: {
+                        Text("Set Budget")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(DuetTheme.canvas)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 7)
+                            .background(Capsule().fill(Color.white))
                     }
                 }
+            } else {
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        SectionLabel("Spending Pace")
 
-                Spacer()
-
-                Text(isUnderPace
-                     ? "\(model.formatWhole(abs(delta))) under"
-                     : "\(model.formatWhole(delta)) over")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(isUnderPace ? DuetTheme.mint : DuetTheme.coral)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(
-                        Capsule().fill((isUnderPace ? DuetTheme.mint : DuetTheme.coral).opacity(0.12))
-                    )
-            }
-
-            SpendingPaceChartView(
-                points: model.spendingPaceSeries,
-                status: overview.overallStatus,
-                currencyCode: model.profile.currencyCode
-            )
-
-            HStack(spacing: 14) {
-                legendItem(color: DuetTheme.mint, label: "Actual")
-                legendItem(color: Color.white.opacity(0.35), label: "Ideal")
-                legendItem(color: Color.white.opacity(0.18), label: "Last month")
-                Spacer()
-                Button {
-                    onJumpToTab(.plan)
-                } label: {
-                    HStack(spacing: 3) {
-                        Text("Budgets")
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 10, weight: .semibold))
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text(model.formatWhole(overview.totalSpent))
+                                .font(.system(size: 30, weight: .semibold))
+                                .tracking(-0.6)
+                                .monospacedDigit()
+                                .foregroundStyle(DuetTheme.textPrimary)
+                            Text("of \(model.formatWhole(overview.totalEffectiveBudget))")
+                                .font(.subheadline)
+                                .foregroundStyle(DuetTheme.textMuted)
+                        }
                     }
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(DuetTheme.textSecondary)
+
+                    Spacer()
+
+                    Text(isUnderPace
+                         ? "\(model.formatWhole(abs(delta))) under"
+                         : "\(model.formatWhole(delta)) over")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(isUnderPace ? DuetTheme.mint : DuetTheme.coral)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(
+                            Capsule().fill((isUnderPace ? DuetTheme.mint : DuetTheme.coral).opacity(0.12))
+                        )
+                }
+
+                SpendingPaceChartView(
+                    points: model.spendingPaceSeries,
+                    status: overview.overallStatus,
+                    currencyCode: model.profile.currencyCode
+                )
+
+                HStack(spacing: 14) {
+                    legendItem(color: DuetTheme.mint, label: "Actual")
+                    legendItem(color: Color.white.opacity(0.35), label: "Ideal")
+                    legendItem(color: Color.white.opacity(0.18), label: "Last month")
+                    Spacer()
+                    Button {
+                        onJumpToTab(.plan)
+                    } label: {
+                        HStack(spacing: 3) {
+                            Text("Budgets")
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 10, weight: .semibold))
+                        }
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(DuetTheme.textSecondary)
+                    }
                 }
             }
         }

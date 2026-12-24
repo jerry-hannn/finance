@@ -21,6 +21,7 @@ struct OnboardingView: View {
         case welcome
         case partners
         case splitStyle
+        case monthlyBudget
         case pairSync
         case joinEnterCode
         case joinChooseRole
@@ -39,6 +40,8 @@ struct OnboardingView: View {
     @State private var chosenSplitMode: SplitMode = .even
     @State private var partnerAIncome = ""
     @State private var partnerBIncome = ""
+    @State private var draftBudgetAmounts: [UUID: String] = [:]
+    @State private var hasCommittedFreshHousehold = false
 
     // Cloudflare Sync / Join inputs
     @State private var workerURLInput = ""
@@ -67,6 +70,10 @@ struct OnboardingView: View {
         return Int(((incA / total) * 100).rounded())
     }
 
+    private var draftBudgetTotal: Decimal {
+        MonthlyBudgetDraftEditor.totalAmount(from: draftBudgetAmounts, categories: DefaultCategories.all)
+    }
+
     private var progressFraction: Double {
         if isJoinFlow {
             switch step {
@@ -76,9 +83,10 @@ struct OnboardingView: View {
             }
         } else {
             switch step {
-            case .partners: return 0.25
-            case .splitStyle: return 0.50
-            case .pairSync: return 0.75
+            case .partners: return 0.20
+            case .splitStyle: return 0.40
+            case .monthlyBudget: return 0.60
+            case .pairSync: return 0.80
             case .ready: return 1.0
             default: return 0
             }
@@ -86,46 +94,52 @@ struct OnboardingView: View {
     }
 
     var body: some View {
-        ZStack {
-            DuetTheme.canvas.ignoresSafeArea()
+        NavigationStack {
+            ZStack {
+                DuetTheme.canvas.ignoresSafeArea()
 
-            VStack(spacing: 0) {
-                if step != .welcome {
-                    topProgressHeader
-                } else if isRelaunchFromSettings {
-                    HStack {
-                        Spacer()
-                        Button("Close") { dismiss() }
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(DuetTheme.textSecondary)
-                    }
-                    .padding(.horizontal, 20)
-                    .padding(.top, 14)
-                }
-
-                ScrollView(showsIndicators: false) {
-                    VStack(spacing: 20) {
-                        switch step {
-                        case .welcome:
-                            welcomeStep
-                        case .partners:
-                            partnersStep
-                        case .splitStyle:
-                            splitStyleStep
-                        case .pairSync:
-                            pairSyncStep
-                        case .joinEnterCode:
-                            joinEnterCodeStep
-                        case .joinChooseRole:
-                            joinChooseRoleStep
-                        case .ready:
-                            readyStep
+                VStack(spacing: 0) {
+                    if step != .welcome {
+                        topProgressHeader
+                    } else if isRelaunchFromSettings {
+                        HStack {
+                            Spacer()
+                            Button("Close") { dismiss() }
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(DuetTheme.textSecondary)
                         }
+                        .padding(.horizontal, 20)
+                        .padding(.top, 14)
                     }
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 20)
+
+                    ScrollView(showsIndicators: false) {
+                        VStack(spacing: 20) {
+                            switch step {
+                            case .welcome:
+                                welcomeStep
+                            case .partners:
+                                partnersStep
+                            case .splitStyle:
+                                splitStyleStep
+                            case .monthlyBudget:
+                                monthlyBudgetStep
+                            case .pairSync:
+                                pairSyncStep
+                            case .joinEnterCode:
+                                joinEnterCodeStep
+                            case .joinChooseRole:
+                                joinChooseRoleStep
+                            case .ready:
+                                readyStep
+                            }
+                        }
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 20)
+                    }
+                    .scrollDismissesKeyboard(.interactively)
                 }
             }
+            .toolbar(.hidden, for: .navigationBar)
         }
         .preferredColorScheme(.dark)
         .onAppear {
@@ -464,16 +478,66 @@ struct OnboardingView: View {
             }
 
             primaryContinueButton(title: "Continue", disabled: false) {
-                // Persist clean household profile locally right before pairing Cloudflare
-                commitCreatedHouseholdLocally()
                 withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
-                    step = .pairSync
+                    step = .monthlyBudget
                 }
             }
         }
     }
 
-    // MARK: - Create Step 3: Cloudflare Two-Phone Sync
+    // MARK: - Create Step 3: Monthly Budget
+
+    private var monthlyBudgetStep: some View {
+        let total = draftBudgetTotal
+        return VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Set your monthly budget")
+                    .font(.title2.weight(.bold))
+                    .foregroundStyle(DuetTheme.textPrimary)
+                Text("Enter a monthly household total to auto-split, or dial in only the categories you want to track.")
+                    .font(.subheadline)
+                    .foregroundStyle(DuetTheme.textSecondary)
+            }
+
+            MonthlyBudgetDraftEditor(
+                categories: DefaultCategories.all,
+                draftAmounts: $draftBudgetAmounts,
+                currencyCode: model.profile.currencyCode
+            )
+
+            VStack(spacing: 10) {
+                primaryContinueButton(
+                    title: total > 0
+                        ? "Continue with \(CurrencyFormatter.formatWhole(total, currencyCode: model.profile.currencyCode))/mo"
+                        : "Continue Without a Budget",
+                    disabled: false
+                ) {
+                    commitCreatedHouseholdLocally(includeBudgets: total > 0)
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
+                        step = .pairSync
+                    }
+                }
+
+                if total > 0 {
+                    Button {
+                        draftBudgetAmounts = [:]
+                        commitCreatedHouseholdLocally(includeBudgets: false)
+                        withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
+                            step = .pairSync
+                        }
+                    } label: {
+                        Text("Skip — set up budgets later")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(DuetTheme.textSecondary)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 8)
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: - Create Step 4: Cloudflare Two-Phone Sync
 
     private var pairSyncStep: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -688,10 +752,11 @@ struct OnboardingView: View {
         }
     }
 
-    // MARK: - Create Step 4: Ready & Launch
+    // MARK: - Create Step 5: Ready & Launch
 
     private var readyStep: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        let budgetTotal = model.budgetOverview.totalEffectiveBudget
+        return VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 6) {
                 Text("You're all set")
                     .font(.title2.weight(.bold))
@@ -707,6 +772,12 @@ struct OnboardingView: View {
                 summaryRow(label: "This iPhone", value: model.profile.partnerA.name)
                 Divider().overlay(DuetTheme.separator)
                 summaryRow(label: "Default Split", value: model.profile.defaultSplitMode.displayName)
+                Divider().overlay(DuetTheme.separator)
+                summaryRow(
+                    label: "Monthly Budget",
+                    value: budgetTotal > 0 ? "\(model.formatWhole(budgetTotal)) / mo" : "Not set yet",
+                    valueColor: budgetTotal > 0 ? DuetTheme.textPrimary : DuetTheme.textSecondary
+                )
                 Divider().overlay(DuetTheme.separator)
                 summaryRow(
                     label: "Two-Phone Sync",
@@ -946,8 +1017,10 @@ struct OnboardingView: View {
                 step = .welcome
             case .splitStyle:
                 step = .partners
-            case .pairSync:
+            case .monthlyBudget:
                 step = .splitStyle
+            case .pairSync:
+                step = .monthlyBudget
             case .ready:
                 step = .pairSync
             case .joinChooseRole:
@@ -958,7 +1031,7 @@ struct OnboardingView: View {
         }
     }
 
-    private func commitCreatedHouseholdLocally() {
+    private func commitCreatedHouseholdLocally(includeBudgets: Bool) {
         let nameA = cleanNameA
         let nameB = cleanNameB
         let venmoA = partnerAVenmo.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -988,8 +1061,22 @@ struct OnboardingView: View {
             activeUserRole: .partnerA,
             hasCompletedOnboarding: false
         )
-        // Start clean with zero fake placeholder accounts
-        model.startFreshHousehold(profile: profile, seedStarterAccounts: false)
+        let budgets: [BudgetItem] = includeBudgets
+            ? MonthlyBudgetDraftEditor.buildBudgetItems(
+                from: draftBudgetAmounts,
+                existingBudgets: hasCommittedFreshHousehold ? model.data.budgets : [],
+                categories: DefaultCategories.all
+            )
+            : []
+
+        if hasCommittedFreshHousehold {
+            model.updateProfile(profile)
+            model.replaceBudgets(budgets)
+        } else {
+            // Start clean with zero fake placeholder accounts and only the budgets the user configured
+            model.startFreshHousehold(profile: profile, budgets: budgets, seedStarterAccounts: false)
+            hasCommittedFreshHousehold = true
+        }
     }
 
     private func createCloudHousehold() {

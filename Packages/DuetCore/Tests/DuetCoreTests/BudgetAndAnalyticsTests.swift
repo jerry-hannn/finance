@@ -112,7 +112,67 @@ final class BudgetAndAnalyticsTests: XCTestCase {
         XCTAssertEqual(series.count, 31)
         XCTAssertEqual(series[1].actualCumulative, 100) // Day 2
         XCTAssertEqual(series[9].actualCumulative, 150) // Day 10
-        XCTAssertNil(series[10].actualCumulative)       // Day 11 is in the future
+        XCTAssertEqual(series[10].actualCumulative, nil)
         XCTAssertEqual(series[30].idealCumulative, 3100)
+    }
+
+    func testRolloverDoesNotInflateBrandNewHouseholdWithNoPriorHistory() {
+        let profile = CoupleProfile()
+        let dec2026 = MonthKey(year: 2026, month: 12)
+        let refDate = DateHelpers.date(year: 2026, month: 12, day: 15)
+
+        let budgets = [
+            BudgetItem(categoryId: DefaultCategories.rentId, monthlyLimit: 2400, rolloverEnabled: false),
+            BudgetItem(categoryId: DefaultCategories.groceriesId, monthlyLimit: 600, rolloverEnabled: true),
+            BudgetItem(categoryId: DefaultCategories.dateNightId, monthlyLimit: 250, rolloverEnabled: true)
+        ]
+
+        // Brand-new household with zero transactions -> must NOT fabricate +$850 phantom rollover.
+        let overview = BudgetEngine.evaluateBudgets(
+            for: dec2026,
+            budgets: budgets,
+            categories: DefaultCategories.all,
+            transactions: [],
+            lens: .ours,
+            profile: profile,
+            referenceDate: refDate
+        )
+
+        XCTAssertEqual(overview.totalEffectiveBudget, 3250)
+        for item in overview.items {
+            XCTAssertEqual(item.rolloverAmount, 0)
+            XCTAssertEqual(item.effectiveLimit, item.baseLimit)
+        }
+    }
+
+    func testSuggestedBudgetAllocationsMatchExactMonthlyTotal() {
+        for target in [Decimal(1250), Decimal(3000), Decimal(4500), Decimal(5370), Decimal(6000), Decimal(8000)] {
+            let budgets = BudgetEngine.makeSuggestedBudgets(forTotal: target, categories: DefaultCategories.all)
+            let sum = budgets.reduce(Decimal(0)) { $0 + $1.monthlyLimit }
+            XCTAssertEqual(sum, target, "Suggested allocation sum should match \(target) exactly")
+            XCTAssertFalse(budgets.isEmpty)
+        }
+        XCTAssertTrue(BudgetEngine.makeSuggestedBudgets(forTotal: 0).isEmpty)
+    }
+
+    func testReplaceBudgetsTombstonesRemovedItemsWithoutDeletingCategoriesAcrossSync() {
+        let phone1 = DuetStore(data: DemoDataFactory.makeDemoWorkspace())
+        let phone2 = DuetStore(data: phone1.data)
+
+        // Phone 1 replaces budgets with just Rent ($2,800) and Groceries ($500)
+        let customBudgets = [
+            BudgetItem(categoryId: DefaultCategories.rentId, monthlyLimit: 2800),
+            BudgetItem(categoryId: DefaultCategories.groceriesId, monthlyLimit: 500)
+        ]
+        phone1.replaceBudgets(customBudgets)
+
+        // Simulate Phone 2 syncing Phone 1's update
+        let merged = WorkspaceMerger.merge(local: phone2.data, remote: phone1.data)
+        XCTAssertEqual(merged.budgets.count, 2)
+        let total = merged.budgets.reduce(Decimal(0)) { $0 + $1.monthlyLimit }
+        XCTAssertEqual(total, 3300)
+        // Underlying categories (like Dining Out, Shopping) must NOT be deleted when their budgets are removed
+        XCTAssertTrue(merged.categories.contains(where: { $0.id == DefaultCategories.diningId }))
+        XCTAssertTrue(merged.categories.contains(where: { $0.id == DefaultCategories.shoppingId }))
     }
 }

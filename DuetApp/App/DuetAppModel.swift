@@ -210,8 +210,16 @@ public final class DuetAppModel {
         showToast("Demo data loaded")
     }
 
-    public func startFreshHousehold(profile: CoupleProfile, seedStarterAccounts: Bool = false) {
-        store.startFreshBlankHousehold(profile: profile, seedStarterAccounts: seedStarterAccounts)
+    public func startFreshHousehold(
+        profile: CoupleProfile,
+        budgets: [BudgetItem] = [],
+        seedStarterAccounts: Bool = false
+    ) {
+        store.startFreshBlankHousehold(
+            profile: profile,
+            budgets: budgets,
+            seedStarterAccounts: seedStarterAccounts
+        )
         syncFromStore()
         showToast("Household ready")
     }
@@ -295,6 +303,18 @@ public final class DuetAppModel {
     public func upsertBudget(_ item: BudgetItem) {
         store.upsertBudget(item)
         syncFromStore()
+    }
+
+    public func deleteBudget(categoryId: UUID) {
+        store.deleteBudget(categoryId: categoryId)
+        syncFromStore()
+        showToast("Budget removed")
+    }
+
+    public func replaceBudgets(_ budgets: [BudgetItem]) {
+        store.replaceBudgets(budgets)
+        syncFromStore()
+        showToast(budgets.isEmpty ? "Budgets cleared" : "Monthly budget saved")
     }
 
     public func addCategory(_ category: FinanceCategory) {

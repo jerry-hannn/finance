@@ -198,6 +198,7 @@ public final class DuetStore {
         ids.formUnion(workspace.holdings.map(\.id))
         ids.formUnion(workspace.transactions.map(\.id))
         ids.formUnion(workspace.settlements.map(\.id))
+        ids.formUnion(workspace.budgets.map(\.id))
         ids.formUnion(workspace.recurringItems.map(\.id))
         ids.formUnion(workspace.goals.map(\.id))
         ids.formUnion(workspace.rules.map(\.id))
@@ -224,21 +225,15 @@ public final class DuetStore {
         touchWorkspace()
     }
 
-    public func startFreshBlankHousehold(profile: CoupleProfile, seedStarterAccounts: Bool = false) {
+    public func startFreshBlankHousehold(
+        profile: CoupleProfile,
+        budgets: [BudgetItem] = [],
+        seedStarterAccounts: Bool = false
+    ) {
         let tombstones = collectAllRecordIds(from: data)
         var cleanProfile = profile
         cleanProfile.hasCompletedOnboarding = true
-        let defaultBudgets: [BudgetItem] = [
-            BudgetItem(categoryId: DefaultCategories.rentId, monthlyLimit: 2400),
-            BudgetItem(categoryId: DefaultCategories.groceriesId, monthlyLimit: 600, rolloverEnabled: true),
-            BudgetItem(categoryId: DefaultCategories.diningId, monthlyLimit: 400),
-            BudgetItem(categoryId: DefaultCategories.coffeeId, monthlyLimit: 120),
-            BudgetItem(categoryId: DefaultCategories.dateNightId, monthlyLimit: 250, rolloverEnabled: true),
-            BudgetItem(categoryId: DefaultCategories.subscriptionsId, monthlyLimit: 100),
-            BudgetItem(categoryId: DefaultCategories.transitId, monthlyLimit: 200),
-            BudgetItem(categoryId: DefaultCategories.shoppingId, monthlyLimit: 300),
-            BudgetItem(categoryId: DefaultCategories.wellnessId, monthlyLimit: 150)
-        ]
+        let activeBudgets = budgets.filter { $0.monthlyLimit > 0 }
         let initialAccounts: [Account] = seedStarterAccounts ? [
             Account(
                 name: "\(cleanProfile.partnerA.name) Fidelity CMA",
@@ -260,7 +255,7 @@ public final class DuetStore {
             profile: cleanProfile,
             accounts: initialAccounts,
             categories: DefaultCategories.all,
-            budgets: defaultBudgets
+            budgets: activeBudgets
         )
         touchWorkspace()
     }
@@ -419,6 +414,45 @@ public final class DuetStore {
         } else {
             data.budgets.append(item)
         }
+        touchWorkspace()
+    }
+
+    public func deleteBudget(categoryId: UUID) {
+        let removedIds = data.budgets.filter { $0.categoryId == categoryId }.map(\.id)
+        guard !removedIds.isEmpty else { return }
+        data.budgets.removeAll { $0.categoryId == categoryId }
+        data.deletedRecordIds.formUnion(removedIds)
+        touchWorkspace()
+    }
+
+    public func replaceBudgets(_ newBudgets: [BudgetItem]) {
+        let existingByCategory = Dictionary(uniqueKeysWithValues: data.budgets.map { ($0.categoryId, $0) })
+        var preserved: [BudgetItem] = []
+        var keptCategoryIds = Set<UUID>()
+
+        for incoming in newBudgets where incoming.monthlyLimit > 0 {
+            guard !keptCategoryIds.contains(incoming.categoryId) else { continue }
+            keptCategoryIds.insert(incoming.categoryId)
+            if let existing = existingByCategory[incoming.categoryId] {
+                preserved.append(
+                    BudgetItem(
+                        id: existing.id,
+                        categoryId: incoming.categoryId,
+                        monthlyLimit: incoming.monthlyLimit,
+                        rolloverEnabled: incoming.rolloverEnabled,
+                        startingRollover: existing.startingRollover
+                    )
+                )
+            } else {
+                preserved.append(incoming)
+            }
+        }
+
+        let removedIds = data.budgets
+            .filter { !keptCategoryIds.contains($0.categoryId) }
+            .map(\.id)
+        data.deletedRecordIds.formUnion(removedIds)
+        data.budgets = preserved
         touchWorkspace()
     }
 
