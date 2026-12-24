@@ -4,7 +4,7 @@ import DuetCore
 /// Unified planning hub hosting Budgets, Cashflow, Recurring, and Goals.
 struct PlanView: View {
     @Environment(DuetAppModel.self) private var model
-    @State private var selectedSection: PlanSection = .budgets
+    @Binding var selectedSection: PlanSection
     @State private var showBudgetEditor = false
 
     enum PlanSection: String, CaseIterable, Identifiable {

@@ -78,6 +78,9 @@ public final class BackendSyncManager {
     private var plaidItemIdsBeforeLaunch: Set<String> = []
     private var plaidSyncTimestampsBeforeLaunch: [String: String] = [:]
 
+    public var onRemoteWorkspaceMerged: ((_ before: DuetWorkspaceData, _ after: DuetWorkspaceData) -> Void)?
+    public var onPlaidItemsUpdated: ((_ items: [PlaidLinkedItemSummary], _ activeRole: PartnerRole) -> Void)?
+
     public init() {
         let savedURL = UserDefaults.standard.string(forKey: Self.workerURLKey) ?? ""
         let savedInvite = UserDefaults.standard.string(forKey: Self.inviteCodeKey)
@@ -227,12 +230,18 @@ public final class BackendSyncManager {
 
     /// Pulls remote workspace updates, merges via WorkspaceMerger when remote is newer,
     /// pushes local changes when dirty (retrying once on 409 conflict), and pulls cached Plaid feed.
-    public func syncAll(model: DuetAppModel, forcePush: Bool = false, silent: Bool = false) async {
+    @discardableResult
+    public func syncAll(
+        model: DuetAppModel,
+        forcePush: Bool = false,
+        silent: Bool = false,
+        includePlaidFeed: Bool = false
+    ) async -> Bool {
         guard isConfigured, let token = currentToken() else {
             status = .notConfigured
-            return
+            return false
         }
-        guard !isSyncInFlight else { return }
+        guard !isSyncInFlight else { return true }
         isSyncInFlight = true
         defer { isSyncInFlight = false }
 
@@ -252,12 +261,17 @@ public final class BackendSyncManager {
             var baseVersion = envelope.version
 
             if remoteChanged, let remoteWorkspace = envelope.workspace {
+                let beforeMerge = model.data
+                let hadSyncedBefore = remoteVersion > 0
                 model.mergeRemoteWorkspace(remoteWorkspace)
                 remoteVersion = envelope.version
+                if hadSyncedBefore {
+                    onRemoteWorkspaceMerged?(beforeMerge, model.data)
+                }
             }
 
-            // 2. Refresh cached Plaid feed on manual sync or when remote changed
-            if !silent || remoteChanged {
+            // 2. Refresh cached Plaid feed on manual sync, remote change, or background refresh
+            if !silent || remoteChanged || includePlaidFeed {
                 if let feed = try? await client.fetchPlaidFeed(token: token) {
                     applyPlaidFeed(feed, to: model, showToastOnChanges: false)
                 }
@@ -277,7 +291,9 @@ public final class BackendSyncManager {
                     hasLocalUnsyncedChanges = false
                 case .conflict(let latestVersion, let latestRemote):
                     if let latestRemote {
+                        let beforeMerge = model.data
                         model.mergeRemoteWorkspace(latestRemote)
+                        onRemoteWorkspaceMerged?(beforeMerge, model.data)
                     }
                     baseVersion = latestVersion
                     if case .saved(let resolvedVersion, _) = try await client.pushWorkspace(
@@ -294,10 +310,12 @@ public final class BackendSyncManager {
             let now = Date()
             lastSyncedAt = now
             status = .synced(now)
+            return true
         } catch {
             if !silent {
                 status = .error(error.localizedDescription)
             }
+            return false
         }
     }
 
@@ -520,5 +538,6 @@ public final class BackendSyncManager {
         for hint in report.potentialSettlementHints where !pendingSettlementHints.contains(where: { $0.id == hint.id }) {
             pendingSettlementHints.append(hint)
         }
+        onPlaidItemsUpdated?(feed.items, model.profile.activeUserRole)
     }
 }

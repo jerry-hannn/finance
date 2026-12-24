@@ -11,6 +11,7 @@ struct SettingsView: View {
     @Environment(DuetAppModel.self) private var model
     @Environment(SecurityLockManager.self) private var lockManager
     @Environment(BackendSyncManager.self) private var backendSync
+    @Environment(NotificationManager.self) private var notificationManager
     @Environment(\.dismiss) private var dismiss
 
     @State private var editingPartnerRole: PartnerRole?
@@ -420,6 +421,26 @@ struct SettingsView: View {
             ) {
                 showBankSync = true
             }
+
+            Divider().overlay(DuetTheme.separator)
+
+            NavigationLink {
+                NotificationsSettingsView()
+                    .environment(model)
+                    .environment(notificationManager)
+            } label: {
+                settingsRowContent(
+                    icon: notificationManager.preferences.isEnabled ? "bell.badge.fill" : "bell",
+                    tint: notificationManager.preferences.isEnabled ? DuetTheme.mint : DuetTheme.textSecondary,
+                    title: "Notifications",
+                    subtitle: "Settle-up, partner, bills, and banks",
+                    trailingBadge: notificationManager.preferences.isEnabled
+                        ? "\(notificationManager.preferences.activeAlertCount) active"
+                        : "Off",
+                    trailingColor: notificationManager.preferences.isEnabled ? DuetTheme.mint : DuetTheme.textMuted
+                )
+            }
+            .buttonStyle(.plain)
 
             Divider().overlay(DuetTheme.separator)
 

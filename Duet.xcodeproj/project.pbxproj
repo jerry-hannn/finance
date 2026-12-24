@@ -29,6 +29,7 @@
 		3B3DF5FE760903A1444041FC /* CloudSyncView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B70A34F01084A455E10C7CEB /* CloudSyncView.swift */; };
 		E8B236561871845453AEDF70 /* ManageCategoriesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DED838AD099D65F7ADF3B104 /* ManageCategoriesView.swift */; };
 		8E77FE76BFE6DE5CC55DABDC /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 976B1FCEEA7A4FFEC7EF987A /* OnboardingView.swift */; };
+		A1B2C3D4E5F60123456789A1 /* NotificationsSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60123456789A2 /* NotificationsSettingsView.swift */; };
 		E9624DE33CD5EA69198C711B /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C159FA863B6A5467FFE9369A /* SettingsView.swift */; };
 		435408F9472772FD9D5805C9 /* ItemizedReceiptSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4DAE6130C7F4097C42BD950 /* ItemizedReceiptSheet.swift */; };
 		BAF1415E0DBBEDC38C9899B6 /* SettleUpSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B650BBB1F9E3804F3331102A /* SettleUpSheet.swift */; };
@@ -42,12 +43,14 @@
 		41B758F4D5E8A303DFAFDB93 /* BackendSyncManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = E67EF3059C34941285EE0CEF /* BackendSyncManager.swift */; };
 		9EB2C9390B7B08310A317D09 /* CloudSyncManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = F46D96F84A733510C4384215 /* CloudSyncManager.swift */; };
 		2064DD94DC58F6658178314D /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0008F69856A72E72085C3468 /* KeychainStore.swift */; };
+		A1B2C3D4E5F60123456789B1 /* NotificationManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60123456789B2 /* NotificationManager.swift */; };
 		7D367CE094F8AE7E3D3630E6 /* PlaidWebAuthSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24BC6A9A33DF9D6ED607889A /* PlaidWebAuthSession.swift */; };
 		34E286DD915473520B1FD600 /* SecurityLockManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = C61C116437D103BAFC444749 /* SecurityLockManager.swift */; };
 		446B17861810A6097A5226D4 /* BudgetEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99564E5D6F951699B218061B /* BudgetEngine.swift */; };
 		F6D9D17B889C7928E867DF04 /* FinanceAnalyticsEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2471C87A641FD5C72B5ED985 /* FinanceAnalyticsEngine.swift */; };
 		2A6EA3230CE762CCA00ED3BB /* InvestmentEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20A26924BAC07ECAEE03382 /* InvestmentEngine.swift */; };
 		6974B00E198A3933EB0E6F9F /* MoneyDateEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7FDB82423504088E9923C11E /* MoneyDateEngine.swift */; };
+		A1B2C3D4E5F60123456789C1 /* NotificationEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60123456789C2 /* NotificationEngine.swift */; };
 		A7674C417687FD130FCE4809 /* RecurringEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFBC56E4689C98B547CC147A /* RecurringEngine.swift */; };
 		3D247594FD84C28607556153 /* RulesEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D0864352C7F45E91EC0FB50 /* RulesEngine.swift */; };
 		7563093058301EBA71D9B082 /* SplitEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70C9C483C68143AA50AB3839 /* SplitEngine.swift */; };
@@ -108,6 +111,7 @@
 		B70A34F01084A455E10C7CEB /* CloudSyncView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "CloudSyncView.swift"; path = "DuetApp/Features/Settings/CloudSyncView.swift"; sourceTree = SOURCE_ROOT; };
 		DED838AD099D65F7ADF3B104 /* ManageCategoriesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ManageCategoriesView.swift"; path = "DuetApp/Features/Settings/ManageCategoriesView.swift"; sourceTree = SOURCE_ROOT; };
 		976B1FCEEA7A4FFEC7EF987A /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "OnboardingView.swift"; path = "DuetApp/Features/Settings/OnboardingView.swift"; sourceTree = SOURCE_ROOT; };
+		A1B2C3D4E5F60123456789A2 /* NotificationsSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NotificationsSettingsView.swift"; path = "DuetApp/Features/Settings/NotificationsSettingsView.swift"; sourceTree = SOURCE_ROOT; };
 		C159FA863B6A5467FFE9369A /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SettingsView.swift"; path = "DuetApp/Features/Settings/SettingsView.swift"; sourceTree = SOURCE_ROOT; };
 		F4DAE6130C7F4097C42BD950 /* ItemizedReceiptSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ItemizedReceiptSheet.swift"; path = "DuetApp/Features/Split/ItemizedReceiptSheet.swift"; sourceTree = SOURCE_ROOT; };
 		B650BBB1F9E3804F3331102A /* SettleUpSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SettleUpSheet.swift"; path = "DuetApp/Features/Split/SettleUpSheet.swift"; sourceTree = SOURCE_ROOT; };
@@ -121,12 +125,14 @@
 		E67EF3059C34941285EE0CEF /* BackendSyncManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "BackendSyncManager.swift"; path = "DuetApp/Services/BackendSyncManager.swift"; sourceTree = SOURCE_ROOT; };
 		F46D96F84A733510C4384215 /* CloudSyncManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "CloudSyncManager.swift"; path = "DuetApp/Services/CloudSyncManager.swift"; sourceTree = SOURCE_ROOT; };
 		0008F69856A72E72085C3468 /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "KeychainStore.swift"; path = "DuetApp/Services/KeychainStore.swift"; sourceTree = SOURCE_ROOT; };
+		A1B2C3D4E5F60123456789B2 /* NotificationManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NotificationManager.swift"; path = "DuetApp/Services/NotificationManager.swift"; sourceTree = SOURCE_ROOT; };
 		24BC6A9A33DF9D6ED607889A /* PlaidWebAuthSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "PlaidWebAuthSession.swift"; path = "DuetApp/Services/PlaidWebAuthSession.swift"; sourceTree = SOURCE_ROOT; };
 		C61C116437D103BAFC444749 /* SecurityLockManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SecurityLockManager.swift"; path = "DuetApp/Services/SecurityLockManager.swift"; sourceTree = SOURCE_ROOT; };
 		99564E5D6F951699B218061B /* BudgetEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "BudgetEngine.swift"; path = "Packages/DuetCore/Sources/DuetCore/Engine/BudgetEngine.swift"; sourceTree = SOURCE_ROOT; };
 		2471C87A641FD5C72B5ED985 /* FinanceAnalyticsEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "FinanceAnalyticsEngine.swift"; path = "Packages/DuetCore/Sources/DuetCore/Engine/FinanceAnalyticsEngine.swift"; sourceTree = SOURCE_ROOT; };
 		A20A26924BAC07ECAEE03382 /* InvestmentEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "InvestmentEngine.swift"; path = "Packages/DuetCore/Sources/DuetCore/Engine/InvestmentEngine.swift"; sourceTree = SOURCE_ROOT; };
 		7FDB82423504088E9923C11E /* MoneyDateEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "MoneyDateEngine.swift"; path = "Packages/DuetCore/Sources/DuetCore/Engine/MoneyDateEngine.swift"; sourceTree = SOURCE_ROOT; };
+		A1B2C3D4E5F60123456789C2 /* NotificationEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NotificationEngine.swift"; path = "Packages/DuetCore/Sources/DuetCore/Engine/NotificationEngine.swift"; sourceTree = SOURCE_ROOT; };
 		FFBC56E4689C98B547CC147A /* RecurringEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "RecurringEngine.swift"; path = "Packages/DuetCore/Sources/DuetCore/Engine/RecurringEngine.swift"; sourceTree = SOURCE_ROOT; };
 		8D0864352C7F45E91EC0FB50 /* RulesEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "RulesEngine.swift"; path = "Packages/DuetCore/Sources/DuetCore/Engine/RulesEngine.swift"; sourceTree = SOURCE_ROOT; };
 		70C9C483C68143AA50AB3839 /* SplitEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SplitEngine.swift"; path = "Packages/DuetCore/Sources/DuetCore/Engine/SplitEngine.swift"; sourceTree = SOURCE_ROOT; };
@@ -283,6 +289,7 @@
 				120F03EE6A50023E70E1EB22 /* CSVImportExportView.swift */,
 				B70A34F01084A455E10C7CEB /* CloudSyncView.swift */,
 				DED838AD099D65F7ADF3B104 /* ManageCategoriesView.swift */,
+				A1B2C3D4E5F60123456789A2 /* NotificationsSettingsView.swift */,
 				976B1FCEEA7A4FFEC7EF987A /* OnboardingView.swift */,
 				C159FA863B6A5467FFE9369A /* SettingsView.swift */,
 			);
@@ -325,6 +332,7 @@
 				E67EF3059C34941285EE0CEF /* BackendSyncManager.swift */,
 				F46D96F84A733510C4384215 /* CloudSyncManager.swift */,
 				0008F69856A72E72085C3468 /* KeychainStore.swift */,
+				A1B2C3D4E5F60123456789B2 /* NotificationManager.swift */,
 				24BC6A9A33DF9D6ED607889A /* PlaidWebAuthSession.swift */,
 				C61C116437D103BAFC444749 /* SecurityLockManager.swift */,
 			);
@@ -338,6 +346,7 @@
 				2471C87A641FD5C72B5ED985 /* FinanceAnalyticsEngine.swift */,
 				A20A26924BAC07ECAEE03382 /* InvestmentEngine.swift */,
 				7FDB82423504088E9923C11E /* MoneyDateEngine.swift */,
+				A1B2C3D4E5F60123456789C2 /* NotificationEngine.swift */,
 				FFBC56E4689C98B547CC147A /* RecurringEngine.swift */,
 				8D0864352C7F45E91EC0FB50 /* RulesEngine.swift */,
 				70C9C483C68143AA50AB3839 /* SplitEngine.swift */,
@@ -497,6 +506,7 @@
 				3B3DF5FE760903A1444041FC /* CloudSyncView.swift in Sources */,
 				E8B236561871845453AEDF70 /* ManageCategoriesView.swift in Sources */,
 				8E77FE76BFE6DE5CC55DABDC /* OnboardingView.swift in Sources */,
+				A1B2C3D4E5F60123456789A1 /* NotificationsSettingsView.swift in Sources */,
 				E9624DE33CD5EA69198C711B /* SettingsView.swift in Sources */,
 				435408F9472772FD9D5805C9 /* ItemizedReceiptSheet.swift in Sources */,
 				BAF1415E0DBBEDC38C9899B6 /* SettleUpSheet.swift in Sources */,
@@ -510,6 +520,7 @@
 				41B758F4D5E8A303DFAFDB93 /* BackendSyncManager.swift in Sources */,
 				9EB2C9390B7B08310A317D09 /* CloudSyncManager.swift in Sources */,
 				2064DD94DC58F6658178314D /* KeychainStore.swift in Sources */,
+				A1B2C3D4E5F60123456789B1 /* NotificationManager.swift in Sources */,
 				7D367CE094F8AE7E3D3630E6 /* PlaidWebAuthSession.swift in Sources */,
 				34E286DD915473520B1FD600 /* SecurityLockManager.swift in Sources */,
 			);
@@ -523,6 +534,7 @@
 				F6D9D17B889C7928E867DF04 /* FinanceAnalyticsEngine.swift in Sources */,
 				2A6EA3230CE762CCA00ED3BB /* InvestmentEngine.swift in Sources */,
 				6974B00E198A3933EB0E6F9F /* MoneyDateEngine.swift in Sources */,
+				A1B2C3D4E5F60123456789C1 /* NotificationEngine.swift in Sources */,
 				A7674C417687FD130FCE4809 /* RecurringEngine.swift in Sources */,
 				3D247594FD84C28607556153 /* RulesEngine.swift in Sources */,
 				7563093058301EBA71D9B082 /* SplitEngine.swift in Sources */,

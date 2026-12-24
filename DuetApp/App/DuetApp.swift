@@ -14,6 +14,14 @@ final class DuetAppDelegate: NSObject, UIApplicationDelegate {
 
     func application(
         _ application: UIApplication,
+        didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
+    ) -> Bool {
+        DuetBackgroundRefreshCoordinator.registerIfNeeded()
+        return true
+    }
+
+    func application(
+        _ application: UIApplication,
         configurationForConnecting connectingSceneSession: UISceneSession,
         options: UIScene.ConnectionOptions
     ) -> UISceneConfiguration {
@@ -77,6 +85,7 @@ struct DuetApp: App {
     @State private var lockManager = SecurityLockManager()
     @State private var cloudSync = CloudSyncManager()
     @State private var backendSync = BackendSyncManager()
+    @State private var notificationManager = NotificationManager()
 
     var body: some Scene {
         WindowGroup {
@@ -86,6 +95,7 @@ struct DuetApp: App {
                     .environment(lockManager)
                     .environment(cloudSync)
                     .environment(backendSync)
+                    .environment(notificationManager)
 
                 // Face ID / Passcode Lock & App-Switcher Privacy Shield
                 if lockManager.isLockEnabled && (!lockManager.isUnlocked || (scenePhase != .active && lockManager.shouldShowPrivacyShieldWhenInactive)) {
@@ -111,6 +121,7 @@ struct DuetApp: App {
                 switch newPhase {
                 case .active:
                     model.reloadFromDiskIfNeeded()
+                    Task { await notificationManager.refreshAuthorizationStatus() }
                     if lockManager.isLockEnabled && !lockManager.isUnlocked {
                         Task { await lockManager.authenticate() }
                     }
@@ -127,20 +138,61 @@ struct DuetApp: App {
                 case .background:
                     backendSync.stopForegroundPolling()
                     lockManager.lockIfEnabled()
+                    if notificationManager.preferences.isEnabled {
+                        DuetBackgroundRefreshCoordinator.scheduleNextRefresh()
+                        Task { await notificationManager.rescheduleAll(workspace: model.data) }
+                    }
                 default:
                     break
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: .duetWorkspaceDidChangeExternally)) { _ in
                 model.reloadFromDiskIfNeeded()
+                if notificationManager.preferences.isEnabled {
+                    notificationManager.scheduleReschedule(workspace: model.data)
+                }
             }
             .onAppear {
                 let syncRef = backendSync
                 let modelRef = model
-                model.onLocalMutation = { [weak syncRef, weak modelRef] in
-                    guard let syncRef, let modelRef else { return }
-                    syncRef.scheduleBackgroundSync(model: modelRef)
+                let notifRef = notificationManager
+
+                model.onLocalMutation = { [weak syncRef, weak modelRef, weak notifRef] in
+                    guard let modelRef else { return }
+                    syncRef?.scheduleBackgroundSync(model: modelRef)
+                    if let notifRef, notifRef.preferences.isEnabled {
+                        notifRef.scheduleReschedule(workspace: modelRef.data)
+                    }
                 }
+
+                backendSync.onRemoteWorkspaceMerged = { [weak notifRef] before, after in
+                    notifRef?.handleRemoteWorkspaceMerge(before: before, after: after)
+                }
+
+                backendSync.onPlaidItemsUpdated = { [weak notifRef] items, activeRole in
+                    notifRef?.handlePlaidItemsUpdate(items: items, activeRole: activeRole)
+                }
+
+                DuetBackgroundRefreshCoordinator.liveRefreshHandler = { [weak syncRef, weak modelRef, weak notifRef] in
+                    guard let modelRef, let notifRef else { return true }
+                    var synced = true
+                    if let syncRef, syncRef.isConfigured {
+                        synced = await syncRef.syncAll(
+                            model: modelRef,
+                            forcePush: false,
+                            silent: true,
+                            includePlaidFeed: true
+                        )
+                    }
+                    guard !Task.isCancelled else { return false }
+                    await notifRef.rescheduleAll(workspace: modelRef.data)
+                    return synced
+                }
+
+                if notificationManager.preferences.isEnabled {
+                    Task { await notificationManager.rescheduleAll(workspace: model.data) }
+                }
+
                 if backendSync.isConfigured {
                     Task { await backendSync.syncAll(model: model, forcePush: false) }
                     backendSync.startForegroundPolling(model: model)
@@ -223,13 +275,16 @@ struct RootTabView: View {
     @Environment(SecurityLockManager.self) private var lockManager
     @Environment(CloudSyncManager.self) private var cloudSync
     @Environment(BackendSyncManager.self) private var backendSync
+    @Environment(NotificationManager.self) private var notificationManager
 
     @State private var selectedTab: DuetTab = .home
+    @State private var planSection: PlanView.PlanSection = .budgets
     @State private var showAddTransaction = false
     @State private var showMoneyDate = false
     @State private var showSettings = false
     @State private var showOnboarding = false
-    @State private var showBankSyncAfterOnboarding = false
+    @State private var showBankSyncSheet = false
+    @State private var showSettleUpSheet = false
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -258,7 +313,7 @@ struct RootTabView: View {
                     .badge(model.unreviewedTransactions.count)
                     .tag(DuetTab.transactions)
 
-                PlanView()
+                PlanView(selectedSection: $planSection)
                     .tabItem {
                         Label("Plan", systemImage: "chart.bar")
                     }
@@ -306,6 +361,15 @@ struct RootTabView: View {
             if !model.profile.hasCompletedOnboarding {
                 showOnboarding = true
             }
+            if let pending = notificationManager.consumePendingDestination() {
+                routeNotificationDestination(pending)
+            }
+        }
+        .onChange(of: notificationManager.pendingDestination) { _, newValue in
+            guard newValue != nil, let destination = notificationManager.consumePendingDestination() else {
+                return
+            }
+            routeNotificationDestination(destination)
         }
         .sheet(isPresented: $showAddTransaction) {
             AddTransactionSheet()
@@ -320,11 +384,16 @@ struct RootTabView: View {
                 .environment(model)
                 .environment(lockManager)
                 .environment(backendSync)
+                .environment(notificationManager)
         }
-        .sheet(isPresented: $showBankSyncAfterOnboarding) {
+        .sheet(isPresented: $showBankSyncSheet) {
             BankSyncSheet()
                 .environment(model)
                 .environment(backendSync)
+        }
+        .sheet(isPresented: $showSettleUpSheet) {
+            SettleUpSheet()
+                .environment(model)
         }
         .fullScreenCover(isPresented: $showOnboarding) {
             OnboardingView(
@@ -333,13 +402,44 @@ struct RootTabView: View {
                     showOnboarding = false
                     selectedTab = .accounts
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                        showBankSyncAfterOnboarding = true
+                        showBankSyncSheet = true
                     }
                 }
             )
             .environment(model)
             .environment(backendSync)
             .environment(lockManager)
+        }
+    }
+
+    private func routeNotificationDestination(_ destination: DuetNotificationDestination) {
+        let hadModalOpen = showSettings || showAddTransaction || showMoneyDate || showBankSyncSheet || showSettleUpSheet
+        showSettings = false
+        showAddTransaction = false
+        showMoneyDate = false
+        showBankSyncSheet = false
+        showSettleUpSheet = false
+
+        let delay: TimeInterval = hadModalOpen ? 0.35 : 0.05
+
+        switch destination {
+        case .settleUp:
+            selectedTab = .split
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                showSettleUpSheet = true
+            }
+        case .splitHub:
+            selectedTab = .split
+        case .activity:
+            selectedTab = .transactions
+        case .recurring:
+            planSection = .recurring
+            selectedTab = .plan
+        case .bankSync:
+            selectedTab = .accounts
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                showBankSyncSheet = true
+            }
         }
     }
 }
