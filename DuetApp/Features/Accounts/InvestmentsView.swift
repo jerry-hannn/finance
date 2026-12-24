@@ -115,7 +115,7 @@ struct InvestmentsView: View {
                                         .font(.subheadline.weight(.medium))
                                         .foregroundStyle(DuetTheme.textPrimary)
                                         .lineLimit(1)
-                                    Text("\(holding.shares) sh @ \(model.formatCurrency(holding.currentPrice))")
+                                    Text("\(holding.shares.formatted()) sh @ \(model.formatCurrency(holding.currentPrice))")
                                         .font(.caption2)
                                         .foregroundStyle(DuetTheme.textSecondary)
                                 }
